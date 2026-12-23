@@ -1,6 +1,6 @@
 # Graphics
 
-Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
+Sources: [N] devkit notes, [S] SDK manuals, [P] Portfolio's source, [M] measured. See SKILL.md.
 
 ## The model
 
@@ -42,7 +42,7 @@ Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
 
 - Best for a game: a bitmap font drawn as cels, in the same list as everything else.
 - Lib3DO's TextLib (`CreateTextCel`) is good for styled text. [N]
-- **The system font ignores the pens.** `DrawText8` with the default font is always white on a grey box, whatever `SetFGPen` says. It has A-Z (lower case is drawn as upper), 0-9, space and `! * ( ) - + = : , . ? /`. Anything else leaves a gap, with no error. [P][M, Opera]
+- **The system font ignores the pens.** `DrawText8` with the default font is always light grey on a dark grey box, whatever `SetFGPen` says. It has A-Z (lower case is drawn as upper), 0-9, space and `! * ( ) - + = : , . ? /`. Anything else leaves a gap, with no error. [P][M, Opera]
 - `DrawText8` is for debugging. Drawing 70 characters a frame halved one game's scrolling speed. [M]
 - For a panel or HUD: draw the text into a bitmap only when it changes, and show that as one cel. [M]
 
