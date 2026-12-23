@@ -1,24 +1,25 @@
 /* Solid shapes over a floor, one colour a face, and a camera to fly.
  *
  * D-pad: move and turn. L, R: step sideways. A, B: rise, sink. C with up or
- * down: look. P: spin the shapes, or stop them; with C, turn them one step. X: show or hide the time that
- * a frame takes, the worst of the last second, in milliseconds. */
+ * down: look. P: spin the shapes, or stop them; with C, turn them one step.
+ * X: show or hide the time that a frame takes, the worst of the last second,
+ * in milliseconds. */
 #include "experiments/experiment.h"
 
 #include "core/camera.h"
 #include "core/fix.h"
 #include "core/mesh.h"
-#include "core/readout.h"
 #include "core/rotate.h"
-#include "core/screen.h"
 #include "core/shade.h"
 #include "core/ticks.h"
+#include "experiments/frame_time.h"
 #include "platform/clock.h"
 #include "platform/display.h"
 #include "platform/log.h"
 #include "platform/render3d.h"
 
 #define MAX_CELS 160
+#define REACH    FIX(40) /* past the floor's edge */
 #define SKY      RGB15(12, 18, 27)
 
 #define TILES     6 /* along each side of the floor */
@@ -64,11 +65,6 @@ static int spinning;
 static int spin_from; /* turned, when the spin started */
 static int was_dropped;
 
-static int show_time;
-static u32 worst; /* microseconds, in this second */
-static int worst_ticks;
-static char readout[READOUT_SIZE];
-
 static Err flat_open(void)
 {
     u32 now;
@@ -90,15 +86,12 @@ static Err flat_open(void)
             floor_points[n][2] = (TILES / 2 - i) * TILE_SIZE;
             n++;
         }
-    camera_init(&camera);
+    camera_init(&camera, REACH, FIX(2));
     ticks_init(&ticks, (unsigned int)now);
     turned = 0;
     spinning = 0;
     was_dropped = 0;
-    show_time = 1;
-    worst = 0;
-    worst_ticks = 0;
-    readout_format(readout, 0);
+    frame_time_open();
     return 0;
 }
 
@@ -163,28 +156,6 @@ static void draw_bodies(void)
         draw_body(seen[i]);
 }
 
-/* The time is taken before the text is drawn, because the text is slow. */
-static Err draw_time(u32 started, int steps)
-{
-    u32 now;
-    Err err;
-
-    err = clock_read(&now);
-    if (err < 0)
-        return err;
-    if (now - started > worst)
-        worst = now - started;
-    worst_ticks += steps;
-    if (worst_ticks >= TICKS_PER_SEC) {
-        readout_format(readout, (unsigned int)worst);
-        worst = 0;
-        worst_ticks = 0;
-    }
-    if (!show_time)
-        return 0;
-    return display_text(SAFE_LEFT, SAFE_TOP, readout);
-}
-
 static Err flat_frame(const Pad *pad)
 {
     int axes[3][3];
@@ -214,7 +185,7 @@ static Err flat_frame(const Pad *pad)
                 camera.pos[1] >> 16, camera.pos[2] >> 16);
     }
     if (pad->pressed & PAD_X)
-        show_time = !show_time;
+        frame_time_toggle();
     if (spinning) /* a whole number of turns for any spin, so it wraps */
         turned = (turned + steps) & ANGLE_MASK;
 
@@ -232,7 +203,7 @@ static Err flat_frame(const Pad *pad)
         was_dropped = 1;
         kprintf(LOG "no room for %d cels\n", dropped);
     }
-    return draw_time(now, steps);
+    return frame_time_draw(now, steps);
 }
 
 static void flat_close(void)

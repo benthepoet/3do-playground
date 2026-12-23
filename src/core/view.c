@@ -123,23 +123,86 @@ int view_clip(ViewPoint *out, const ViewPoint *in)
     return count;
 }
 
-/* VIEW_DIST * v / z in whole pixels, rounded towards 0. */
-static int pixels(int v, int z)
+int view_faces_away(const ViewPoint *a, const ViewPoint *b,
+                    const ViewPoint *d)
 {
-    int a = v < 0 ? -v : v;
+    /* The edges in 1/256 units, so 13 bits, and their cross product, which
+     * points out of the face, with 12 bits dropped: 15 bits at most. */
+    int bx = (b->x - a->x) >> 8;
+    int by = (b->y - a->y) >> 8;
+    int bz = (b->z - a->z) >> 8;
+    int dx = (d->x - a->x) >> 8;
+    int dy = (d->y - a->y) >> 8;
+    int dz = (d->z - a->z) >> 8;
+    int nx = (by * dz - bz * dy) >> 12;
+    int ny = (bz * dx - bx * dz) >> 12;
+    int nz = (bx * dy - by * dx) >> 12;
+    int ax = a->x >> 9;
+    int ay = a->y >> 9;
+    int az = a->z >> 9;
+    int size = (ax < 0 ? -ax : ax) + (ay < 0 ? -ay : ay)
+               + (az < 0 ? -az : az);
 
-    /* A quarter of a, so that the ratio is at most 1. */
-    a = fix_ratio(a / VIEW_GUARD, z) * VIEW_GUARD_PIXELS >> 16;
-    return v < 0 ? -a : a;
+    /* The dropped bits put each part of the product off by a little, more for
+     * longer edges. So a face within about 0.01 units of edge-on may be
+     * dropped, which doesn't show. */
+    return nx * ax + ny * ay + nz * az > 2 * size;
 }
 
 void view_project(int *sx, int *sy, const ViewPoint *p)
 {
-    *sx = SCREEN_W / 2 + pixels(p->x, p->z);
-    *sy = SCREEN_H / 2 - pixels(p->y, p->z);
+    /* VIEW_DIST / z with 12 bits after the point, as 32 bits have no room
+     * for more. The step is 1 part in k, so x and y are within a pixel while
+     * z is under 128, and the largest world here is smaller. */
+    unsigned int k = ((unsigned int)VIEW_DIST << 24)
+                     / ((unsigned int)p->z >> 4);
+
+    *sx = SCREEN_W / 2 + (fix_mul(p->x, (int)k << 4) >> 16);
+    *sy = SCREEN_H / 2 - (fix_mul(p->y, (int)k << 4) >> 16);
 }
 
 int view_area2(const int *x, const int *y)
 {
     return (x[2] - x[0]) * (y[3] - y[1]) - (x[3] - x[1]) * (y[2] - y[0]);
+}
+
+#define OVERLAP 2
+
+int view_widen(int *x, int *y)
+{
+    int right[4];
+    int lower[4];
+    int slant[4];
+    int i;
+    int j;
+    int before;
+    int dx;
+    int dy;
+
+    if (view_area2(x, y) <= 0) /* widening could turn a thin one round */
+        return 0;
+    for (i = 0; i < 4; i++) {
+        j = (i + 1) & 3;
+        dx = x[j] - x[i];
+        dy = y[j] - y[i];
+        right[i] = dy > 0 && dy >= dx && dy >= -dx;
+        lower[i] = dx < 0 && -dx >= dy && -dx >= -dy;
+        /* Below, moving a corner both ways would bring such an edge back
+         * towards where it was. */
+        slant[i] = right[i] ? 2 * dx > dy : 2 * dy < dx;
+    }
+    for (i = 0; i < 4; i++) {
+        before = (i + 3) & 3;
+        if (right[i] || right[before])
+            x[i] += OVERLAP;
+        if (lower[i] || lower[before])
+            y[i] += OVERLAP;
+        if (right[before] && lower[i]) {
+            if (slant[i])
+                x[i]--;
+            if (slant[before])
+                y[i]--;
+        }
+    }
+    return 1;
 }

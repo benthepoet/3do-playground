@@ -3,11 +3,14 @@
 
 #include "types.h"
 
-/* Flat-shaded faces, each drawn as a cel of one pixel, stretched. Each frame:
+#include "core/texture.h"
+
+/* Faces of one colour, each drawn as a cel of one pixel, stretched, and faces
+ * with a picture. Each frame:
  *
  *   render_begin with the eye;
- *   for each object, farthest first: render_points, then render_face and
- *   render_paint for each face;
+ *   for each object, farthest first: render_points, then for each face
+ *   either render_face and render_paint, or render_textured;
  *   render_end.
  *
  * There is no depth buffer. A later face covers an earlier one. Positions
@@ -26,8 +29,8 @@ void render_begin(const int eye[3], int axes[3][3]);
 /* False if a ball at pos is out of sight. depth is for sorting. */
 int render_sees(const int pos[3], int radius, int *depth);
 
-/* Place an object's points, 1 to RENDER_MAX_POINTS of them: turned by axes, or not at all when that is NULL,
- * then moved to pos. */
+/* Place an object's points, 1 to RENDER_MAX_POINTS of them: turned by axes,
+ * or not at all when that is NULL, then moved to pos. */
 void render_points(const int (*points)[3], int count, const int pos[3],
                    int axes[3][3]);
 
@@ -37,6 +40,18 @@ void render_points(const int (*points)[3], int count, const int pos[3],
  * nobody works out the shade of a face that doesn't show. */
 int render_face(const unsigned char corners[4]);
 void render_paint(unsigned int rgb15);
+
+/* Add a face with a picture, whose top left is at the first corner. shade is
+ * from shade_eighths. The texture must be in memory for cels, and stay there
+ * until render_end. The engine can't correct perspective or cut a picture, so
+ * a near face is split into smaller ones, and where it reaches past the eye,
+ * as far as blocks of 4 by 4 pixels, drawn in one colour. */
+void render_textured(const unsigned char corners[4], const Texture *texture,
+                     int shade);
+
+/* 0: split only the faces that can't be drawn otherwise, so that the bent
+ * pictures show. render_begin sets it back to 1. */
+void render_split(int for_perspective);
 
 /* Send it all to the screen. Returns the cels drawn, or an error. *dropped
  * is how many more cels there was no room for. */

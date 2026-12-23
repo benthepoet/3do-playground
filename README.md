@@ -61,6 +61,15 @@ New `.c` files in `src/` or one directory below it are picked up by themselves.
 | C with P | Turn the shapes one step |
 | X | Show or hide the time a frame takes: the worst of the last second, in milliseconds |
 
+**Textured 3D.** A brick yard with a paved floor and crates, and the same camera. The 3DO can't correct perspective, so a picture on a slanted face bends. Near faces are split into smaller ones to hide that. The buttons are as above, except:
+
+| Button | What it does |
+| --- | --- |
+| P | Turn the splitting off and on, to see the difference |
+| C with P | Turn the camera a sixteenth of a circle |
+
+You can fly through a crate. What is closest to the eye then turns blocky, and a frame can take twice as long. Now and then a piece of a wall close by turns blocky too.
+
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 
 ## Adding an experiment

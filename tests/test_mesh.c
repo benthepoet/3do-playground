@@ -69,6 +69,14 @@ static void test_shade(void)
     CHECK_EQ(shade_light(up, up), FIX_ONE);
     CHECK_EQ(shade_light(side, up), SHADE_AMBIENT);
     CHECK_EQ(shade_light(down, up), SHADE_AMBIENT);
+
+    /* Eighths, to the nearest, and never 0. */
+    CHECK_EQ(shade_eighths(FIX_ONE), 8);
+    CHECK_EQ(shade_eighths(FIX_ONE / 2), 4);
+    CHECK_EQ(shade_eighths(FIX_ONE / 2 + FIX_ONE / 16), 5);
+    CHECK_EQ(shade_eighths(FIX_ONE / 2 + FIX_ONE / 16 - 1), 4);
+    CHECK_EQ(shade_eighths(0), 1);
+    CHECK_EQ(shade_eighths(2 * FIX_ONE), 8);
     CHECK_EQ(shade_colour(0x7fff, FIX_ONE), 0x7fff);
     CHECK_EQ(shade_colour(0x7c00, FIX_ONE / 2), 15 << 10);
     CHECK_EQ(shade_colour(31 << 5, FIX_ONE / 2), 15 << 5);

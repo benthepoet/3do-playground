@@ -182,5 +182,54 @@ int main(void)
     test_outside();
     test_area();
     test_clip();
+    /* Facing the eye, and then the same face from behind. */
+    {
+        ViewPoint a = { FIX(-2), FIX(2), FIX(5), 0 };
+        ViewPoint b = { FIX(2), FIX(2), FIX(5), 0 };
+        ViewPoint d = { FIX(-2), FIX(-2), FIX(5), 0 };
+
+        CHECK_EQ(view_faces_away(&a, &b, &d), 0);
+        CHECK_EQ(view_faces_away(&b, &a, &d), 1);
+        /* A floor below the eye, half of it behind. */
+        a.y = b.y = d.y = FIX(-3);
+        a.z = b.z = FIX(6);
+        d.z = FIX(-5);
+        CHECK_EQ(view_faces_away(&a, &b, &d), 0);
+        CHECK_EQ(view_faces_away(&b, &a, &d), 1);
+        /* The same floor seen edge-on isn't dropped. */
+        a.y = b.y = d.y = 0;
+        CHECK_EQ(view_faces_away(&a, &b, &d), 0);
+        CHECK_EQ(view_faces_away(&b, &a, &d), 0);
+        /* As far away, and as long, as it may be. */
+        a.x = d.x = FIX(-60);
+        b.x = FIX(-29);
+        a.y = b.y = FIX(60);
+        d.y = FIX(29);
+        a.z = b.z = d.z = FIX(80);
+        CHECK_EQ(view_faces_away(&a, &b, &d), 0);
+        CHECK_EQ(view_faces_away(&b, &a, &d), 1);
+    }
+
+    /* Only the right and lower edges move. */
+    {
+        int x[4] = { 10, 50, 50, 10 };
+        int y[4] = { 20, 20, 60, 60 };
+        int bx[4] = { 1, 0, 0, 1 }; /* turned away, and 1 pixel wide */
+        int by[4] = { 0, 0, 100, 100 };
+
+        CHECK_EQ(view_widen(x, y), 1);
+        CHECK_EQ(x[0], 10);
+        CHECK_EQ(y[0], 20);
+        CHECK_EQ(x[1], 52);
+        CHECK_EQ(y[1], 20);
+        CHECK_EQ(x[2], 52);
+        CHECK_EQ(y[2], 62);
+        CHECK_EQ(x[3], 10);
+        CHECK_EQ(y[3], 62);
+        CHECK_EQ(view_widen(bx, by), 0);
+        CHECK_EQ(bx[0], 1);
+        CHECK_EQ(bx[1], 0);
+    }
+
     return check_done("test_view");
 }
