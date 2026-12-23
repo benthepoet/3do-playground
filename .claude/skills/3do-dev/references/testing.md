@@ -30,12 +30,12 @@ It may miss flicker or tearing from drawing on the visible screen, because a sho
 
 ## The emulator runner
 
-To try something without a scenario, use `build/tools/oprun`, which runs a disc with no window. Its options are at the top of `tools/emu/oprun.c`. For example, press P at frame 900 and take a picture:
+To try something without a scenario, use `build/tools/oprun`, which runs a disc with no window. Its options are at the top of `tools/emu/oprun.c`. For example, press P at frame 900 and take a picture (`NAME` is set in `project.mk`):
 
 ```sh
 make smoke   # builds the ISO and oprun
 container/run.sh sh -c 'mkdir -p build/try/sys && build/tools/oprun \
-  --core $OPERA_CORE --system build/try/sys --iso build/release/3do-playground.iso \
+  --core $OPERA_CORE --system build/try/sys --iso build/release/NAME.iso \
   --frames 1000 --press 900:5:p --shot 960:build/try/s.rgb555 --log build/try/log.txt &&
   python3 tools/emu/shot2png.py build/try/s.rgb555 build/try/s.png'
 ```
