@@ -11,7 +11,7 @@ Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
 
 ## Scenarios
 
-Add one for each thing the player can see or do, and one for each drawing or input bug you fix. Each is a text file, `tests/scenarios/<name>.txt`, with its approved pictures beside it. The format is in README.md, under "Emulator tests", and `move-right.txt` is a good one to copy.
+Add one for each thing the player can see or do, and one for each drawing or input bug you fix. Each is a text file, `tests/scenarios/<name>.txt`, with its approved pictures beside it. The format is in README.md, under "Emulator tests", and `square-move.txt` is a good one to copy.
 
 1. Make the game log what matters with `kprintf`, in lines that start with `game: `. The `expect` lines must be all of those lines, in order, so log events, not frames.
 2. Write the scenario, and run `make smoke SCENARIO=<name>`. A new shot fails, because its picture isn't approved yet, but the picture is saved in `build/smoke/`.
@@ -22,7 +22,7 @@ When pictures stop matching, open each new one and its `.diff.png` before anythi
 
 What a scenario needs in order to catch faults:
 
-- **Two shots, one game loop apart,** of a still screen, while the game keeps flipping buffers. There are two screen buffers, and a fault in one shows only on every other loop. One loop is 1 frame at 60 loops a second, 2 at 30 and 3 at 20: at 30, shots one frame apart can both show the same buffer. One scenario with such a pair is enough for each kind of screen; `move-right` has one, so `safe-area` doesn't need it.
+- **Two shots, one game loop apart,** of a still screen, while the game keeps flipping buffers. There are two screen buffers, and a fault in one shows only on every other loop. One loop is 1 frame at 60 loops a second, 2 at 30 and 3 at 20: at 30, shots one frame apart can both show the same buffer. One scenario with such a pair is enough for each kind of screen; `square-move` has one, so `square-safe-area` doesn't need it.
 - **A last press that the game must log.** Without it, a game that hung on the last screen passes.
 - **Shots of a still screen.** If loading times change, a shot of something moving differs.
 
@@ -40,7 +40,7 @@ container/run.sh sh -c 'mkdir -p build/try/sys && build/tools/oprun \
   python3 tools/emu/shot2png.py build/try/s.rgb555 build/try/s.png'
 ```
 
-- Frames count from power-on, 60 a second, and the starter is running by frame 300. Leave a margin before the first press or shot: a game that loads more starts later.
+- Frames count from power-on, 60 a second, and the menu is running by frame 300. Leave a margin before the first press or shot: a game that loads more starts later.
 - Runs repeat exactly: the random seed is fixed.
 - No BIOS is needed. Never commit one.
 - `--until TEXT` stops when a line appears in the log, and `--wall-timeout` catches hangs.
