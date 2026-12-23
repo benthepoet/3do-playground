@@ -123,20 +123,15 @@ int view_clip(ViewPoint *out, const ViewPoint *in)
     return count;
 }
 
-/* VIEW_DIST * v / z in whole pixels, rounded towards 0. */
-static int pixels(int v, int z)
-{
-    int a = v < 0 ? -v : v;
-
-    /* A quarter of a, so that the ratio is at most 1. */
-    a = fix_ratio(a / VIEW_GUARD, z) * VIEW_GUARD_PIXELS >> 16;
-    return v < 0 ? -a : a;
-}
-
 void view_project(int *sx, int *sy, const ViewPoint *p)
 {
-    *sx = SCREEN_W / 2 + pixels(p->x, p->z);
-    *sy = SCREEN_H / 2 - pixels(p->y, p->z);
+    /* VIEW_DIST / z with 12 bits after the point, as 32 bits have no room
+     * for more. z is at least 1, so it's within 1 part in 4096. */
+    unsigned int k = ((unsigned int)VIEW_DIST << 24)
+                     / ((unsigned int)p->z >> 4);
+
+    *sx = SCREEN_W / 2 + (fix_mul(p->x, (int)k << 4) >> 16);
+    *sy = SCREEN_H / 2 - (fix_mul(p->y, (int)k << 4) >> 16);
 }
 
 int view_area2(const int *x, const int *y)

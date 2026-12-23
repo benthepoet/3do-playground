@@ -1,0 +1,21 @@
+# As near to things as the camera goes. It stops at limits, so the pictures
+# don't depend on the frame rate. No sky may show through the floor or a wall,
+# and no piece may lose its picture.
+press 600:5:down
+press 620:5:down
+press 700:5:a
+press 800:5:x
+press 850:80:b
+shot 960 low
+press 1000:100:c,down
+shot 1130 down
+# Into the near left corner, close to two walls.
+press 1150:100:c,up
+press 1300:300:down,l
+shot 1630 corner
+press 1650:5:p
+
+expect game: menu
+expect game: open Textured 3D
+expect game: splitting 0
+expect game: camera -30 3 -30

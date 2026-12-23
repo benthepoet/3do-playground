@@ -1,0 +1,27 @@
+# The yard as it opens: each pair of shots is two frames apart, which is one
+# game loop at 30 loops a second, so it shows both screen buffers. The readout
+# is hidden, because its time changes.
+press 600:5:down
+press 620:5:down
+press 700:5:a
+press 800:5:x
+shot 900 start
+shot 902 start-next
+# With the splitting off, the pictures on near faces bend.
+press 920:5:p
+shot 960 bent
+press 980:5:p
+# Back in the menu, no memory is missing.
+press 1100:30:l,r
+press 1110:5:x
+press 1250:5:a
+
+expect game: menu
+expect game: open Textured 3D
+expect game: splitting 0
+expect game: camera 0 8 -26
+expect game: splitting 1
+expect game: camera 0 8 -26
+expect game: closed Textured 3D, lost 0 bytes
+expect game: menu
+expect game: open Textured 3D

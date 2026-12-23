@@ -19,13 +19,15 @@ static int axis(unsigned int held, unsigned int plus, unsigned int minus)
     return ((held & plus) != 0) - ((held & minus) != 0);
 }
 
-void camera_init(Camera *c)
+void camera_init(Camera *c, int reach, int low)
 {
     c->pos[0] = 0;
     c->pos[1] = FIX(8);
     c->pos[2] = FIX(-26);
     c->yaw = 0;
     c->pitch = -160;
+    c->reach = reach;
+    c->low = low;
 }
 
 void camera_step(Camera *c, unsigned int held, int ticks)
@@ -48,10 +50,10 @@ void camera_step(Camera *c, unsigned int held, int ticks)
     k = angle_cos(c->yaw);
     c->pos[0] = clamp(c->pos[0] + fix_mul(s, fwd * CAMERA_MOVE)
                       + fix_mul(k, side * CAMERA_MOVE),
-                      -CAMERA_REACH, CAMERA_REACH);
+                      -c->reach, c->reach);
     c->pos[1] = clamp(c->pos[1] + rise * CAMERA_MOVE,
-                      CAMERA_LOW, CAMERA_HIGH);
+                      c->low, CAMERA_HIGH);
     c->pos[2] = clamp(c->pos[2] + fix_mul(k, fwd * CAMERA_MOVE)
                       - fix_mul(s, side * CAMERA_MOVE),
-                      -CAMERA_REACH, CAMERA_REACH);
+                      -c->reach, c->reach);
 }

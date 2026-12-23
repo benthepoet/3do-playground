@@ -16,7 +16,8 @@
 /* In the order the menu shows them. */
 static const Experiment *const experiments[] = {
     &moving_square,
-    &flat_3d
+    &flat_3d,
+    &textured_3d
 };
 
 #define EXPERIMENTS ((int)(sizeof(experiments) / sizeof(experiments[0])))

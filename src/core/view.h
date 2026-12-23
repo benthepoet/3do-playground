@@ -39,7 +39,8 @@ int view_outside(int x, int y, int z);
  * at least 3. Two faces that share an edge get the same cut points. */
 int view_clip(ViewPoint *out, const ViewPoint *in);
 
-/* The pixel for a point inside those planes. */
+/* The pixel for a point inside those planes, rounded as the matrix call's
+ * results are. */
 void view_project(int *sx, int *sy, const ViewPoint *p);
 
 /* For corners in pixels, in order, 3 or 4 of them (repeat the last for 3):

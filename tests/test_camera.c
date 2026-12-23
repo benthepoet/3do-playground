@@ -5,12 +5,15 @@
 #include "core/pad.h"
 #include "core/rotate.h"
 
+#define REACH FIX(40)
+#define LOW   FIX(2)
+
 int main(void)
 {
     Camera c;
     Camera start;
 
-    camera_init(&start);
+    camera_init(&start, REACH, LOW);
 
     c = start;
     camera_step(&c, 0, 6);
@@ -58,13 +61,13 @@ int main(void)
     /* It can't leave the world, sink into the floor, or fly off. */
     c = start;
     camera_step(&c, PAD_DOWN | PAD_L | PAD_B, 600);
-    CHECK_EQ(c.pos[0], -CAMERA_REACH);
-    CHECK_EQ(c.pos[1], CAMERA_LOW);
-    CHECK_EQ(c.pos[2], -CAMERA_REACH);
+    CHECK_EQ(c.pos[0], -REACH);
+    CHECK_EQ(c.pos[1], LOW);
+    CHECK_EQ(c.pos[2], -REACH);
     camera_step(&c, PAD_UP | PAD_R | PAD_A, 600);
-    CHECK_EQ(c.pos[0], CAMERA_REACH);
+    CHECK_EQ(c.pos[0], REACH);
     CHECK_EQ(c.pos[1], CAMERA_HIGH);
-    CHECK_EQ(c.pos[2], CAMERA_REACH);
+    CHECK_EQ(c.pos[2], REACH);
 
     return check_done("test_camera");
 }
