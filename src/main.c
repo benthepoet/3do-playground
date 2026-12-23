@@ -7,6 +7,7 @@
 #include "core/pad.h"
 #include "core/screen.h"
 #include "experiments/experiment.h"
+#include "platform/clock.h"
 #include "platform/display.h"
 #include "platform/input.h"
 #include "platform/log.h"
@@ -14,7 +15,8 @@
 
 /* In the order the menu shows them. */
 static const Experiment *const experiments[] = {
-    &moving_square
+    &moving_square,
+    &flat_3d
 };
 
 #define EXPERIMENTS ((int)(sizeof(experiments) / sizeof(experiments[0])))
@@ -34,7 +36,7 @@ static void draw_menu(const Menu *menu)
     int i;
     int y;
 
-    check(display_clear(), "display_clear");
+    check(display_clear(0), "display_clear");
     err = display_text(SAFE_LEFT, TITLE_Y, "3DO PLAYGROUND");
     for (i = 0; i < menu->count && err >= 0; i++) {
         y = LIST_Y + i * LINE_H;
@@ -77,6 +79,7 @@ static void run_experiment(const Experiment *ex, Pad *pad)
 
     check(ex->open(), ex->name);
     kprintf(LOG "open %s\n", ex->name);
+    pad_ignore_held(pad); /* the A that chose it */
     for (;;) {
         check(input_read(pad), "input_read");
         if (pad_wants_menu(pad))
@@ -97,6 +100,7 @@ int main(void)
 
     check(input_open(), "input_open");
     check(display_open(), "display_open");
+    check(clock_open(), "clock_open");
     pad_init(&pad);
     menu_init(&menu, EXPERIMENTS);
     for (;;) {

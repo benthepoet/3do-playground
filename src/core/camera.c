@@ -1,0 +1,57 @@
+#include "core/camera.h"
+
+#include "core/fix.h"
+#include "core/pad.h"
+#include "core/rotate.h"
+
+static int clamp(int v, int lo, int hi)
+{
+    if (v < lo)
+        return lo;
+    if (v > hi)
+        return hi;
+    return v;
+}
+
+/* 1, -1 or 0. */
+static int axis(unsigned int held, unsigned int plus, unsigned int minus)
+{
+    return ((held & plus) != 0) - ((held & minus) != 0);
+}
+
+void camera_init(Camera *c)
+{
+    c->pos[0] = 0;
+    c->pos[1] = FIX(8);
+    c->pos[2] = FIX(-26);
+    c->yaw = 0;
+    c->pitch = -160;
+}
+
+void camera_step(Camera *c, unsigned int held, int ticks)
+{
+    int fwd = axis(held, PAD_UP, PAD_DOWN) * ticks;
+    int side = axis(held, PAD_R, PAD_L) * ticks;
+    int rise = axis(held, PAD_A, PAD_B) * ticks;
+    int s;
+    int k;
+
+    c->yaw = (c->yaw + axis(held, PAD_RIGHT, PAD_LEFT) * ticks * CAMERA_TURN)
+             & ANGLE_MASK;
+    if (held & PAD_C) {
+        c->pitch = clamp(c->pitch + fwd * CAMERA_TURN,
+                         -CAMERA_PITCH, CAMERA_PITCH);
+        fwd = 0;
+    }
+    /* Level flight: looking down doesn't make it sink. */
+    s = angle_sin(c->yaw);
+    k = angle_cos(c->yaw);
+    c->pos[0] = clamp(c->pos[0] + fix_mul(s, fwd * CAMERA_MOVE)
+                      + fix_mul(k, side * CAMERA_MOVE),
+                      -CAMERA_REACH, CAMERA_REACH);
+    c->pos[1] = clamp(c->pos[1] + rise * CAMERA_MOVE,
+                      CAMERA_LOW, CAMERA_HIGH);
+    c->pos[2] = clamp(c->pos[2] + fix_mul(k, fwd * CAMERA_MOVE)
+                      - fix_mul(s, side * CAMERA_MOVE),
+                      -CAMERA_REACH, CAMERA_REACH);
+}

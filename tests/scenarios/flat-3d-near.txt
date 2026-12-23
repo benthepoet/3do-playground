@@ -1,0 +1,20 @@
+# Sink to just above the floor, so that tiles reach past the eye and must be
+# cut, then look down as far as it goes. Both stop at a limit, so the pictures
+# don't depend on the frame rate. No sky may show through the floor.
+press 600:5:down
+press 700:5:a
+press 800:5:x
+press 850:100:b
+shot 1000 low
+press 1050:100:c,down
+shot 1200 down
+# Step out past the near left corner of the floor. Nothing is in view, so the
+# list of cels is empty, and the game must not stop.
+press 1250:500:down,l
+shot 1800 corner
+press 1850:5:p
+
+expect game: menu
+expect game: open Flat-shaded 3D
+expect game: spin
+expect game: camera -40 2 -40

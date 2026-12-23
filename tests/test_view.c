@@ -1,0 +1,186 @@
+/* PC tests for src/core/view.c. */
+#include "check_near.h"
+#include "core/view.h"
+
+static ViewPoint at(int x, int y, int z, int tag)
+{
+    ViewPoint p;
+
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.tag = tag;
+    return p;
+}
+
+static void test_project(void)
+{
+    ViewPoint p;
+    int x;
+    int y;
+
+    p = at(0, 0, FIX(5), 0);
+    view_project(&x, &y, &p);
+    CHECK_EQ(x, 160);
+    CHECK_EQ(y, 120);
+    p = at(FIX(4), FIX(3), FIX(5), 0); /* right and up */
+    view_project(&x, &y, &p);
+    CHECK_NEAR(x, 320, 1);
+    CHECK_NEAR(y, 0, 1);
+    p = at(FIX(-4), FIX(-3), FIX(5), 0);
+    view_project(&x, &y, &p);
+    CHECK_NEAR(x, 0, 1);
+    CHECK_NEAR(y, 240, 1);
+    p = at(FIX(4), FIX(-4), FIX(1), 0); /* the corner of the guard */
+    view_project(&x, &y, &p);
+    CHECK_EQ(x, 160 + VIEW_GUARD_PIXELS);
+    CHECK_EQ(y, 120 + VIEW_GUARD_PIXELS);
+}
+
+static void test_ball(void)
+{
+    CHECK_EQ(view_ball(0, 0, FIX(10), FIX(1)), 1);
+    CHECK_EQ(view_ball(0, 0, FIX(-10), FIX(1)), 0);
+    CHECK_EQ(view_ball(0, 0, FIX(-1), FIX(3)), 1); /* around the eye */
+    /* At z = 10 the screen's edges are at x = 8 and y = 6. */
+    CHECK_EQ(view_ball(FIX(9), 0, FIX(10), FIX(1)), 1);
+    CHECK_EQ(view_ball(FIX(10), 0, FIX(10), FIX(1)), 0);
+    CHECK_EQ(view_ball(FIX(-9), 0, FIX(10), FIX(1)), 1);
+    CHECK_EQ(view_ball(FIX(-10), 0, FIX(10), FIX(1)), 0);
+    CHECK_EQ(view_ball(0, FIX(7), FIX(10), FIX(1)), 1);
+    CHECK_EQ(view_ball(0, FIX(8), FIX(10), FIX(1)), 0);
+    CHECK_EQ(view_ball(0, FIX(-8), FIX(10), FIX(1)), 0);
+    CHECK_EQ(view_ball(FIX(100), FIX(20), FIX(100), FIX(5)), 0); /* fits */
+}
+
+static void test_outside(void)
+{
+    /* At z = 10 the screen's edges are at x = 8 and y = 6. */
+    CHECK_EQ(view_outside(FIX(7), FIX(5), FIX(10)), 0);
+    CHECK_EQ(view_outside(FIX(-7), FIX(-5), FIX(10)), 0);
+    CHECK_EQ(view_outside(FIX(9), 0, FIX(10)), OUT_RIGHT);
+    CHECK_EQ(view_outside(FIX(-9), 0, FIX(10)), OUT_LEFT);
+    CHECK_EQ(view_outside(0, FIX(7), FIX(10)), OUT_TOP);
+    CHECK_EQ(view_outside(0, FIX(-7), FIX(10)), OUT_BOTTOM);
+    CHECK_EQ(view_outside(FIX(9), FIX(7), FIX(10)), OUT_RIGHT | OUT_TOP);
+    CHECK_EQ(view_outside(0, 0, FIX_ONE / 2), OUT_NEAR);
+    CHECK_EQ(view_outside(FIX(100), 0, FIX(-100)),
+             OUT_NEAR | OUT_RIGHT | OUT_TOP | OUT_BOTTOM);
+}
+
+static void test_area(void)
+{
+    static const int x[4] = { 10, 20, 20, 10 };
+    static const int y[4] = { 10, 10, 20, 20 };
+    static const int ty[4] = { 10, 10, 20, 20 };
+    static const int tx[4] = { 10, 20, 15, 15 };
+
+    CHECK_EQ(view_area2(x, y) > 0, 1); /* clockwise, with y down */
+    CHECK_EQ(view_area2(y, x) < 0, 1);
+    CHECK_EQ(view_area2(tx, ty) > 0, 1);
+    CHECK_EQ(view_area2(x, x), 0);
+}
+
+/* Random faces: what is left is inside, still convex the same way round,
+ * keeps the corners that were inside, and shares cut points with the face on
+ * the other side of each edge. */
+static unsigned int seed = 1;
+
+static int rnd(int range)
+{
+    seed = seed * 1103515245u + 12345u;
+    return (int)((seed >> 8) % (unsigned int)(2 * range + 1)) - range;
+}
+
+static int is_inside(const ViewPoint *p, int slack)
+{
+    return p->z >= VIEW_NEAR - slack
+           && p->x <= p->z * VIEW_GUARD + slack
+           && -p->x <= p->z * VIEW_GUARD + slack
+           && p->y <= p->z * VIEW_GUARD + slack
+           && -p->y <= p->z * VIEW_GUARD + slack;
+}
+
+static void test_clip(void)
+{
+    ViewPoint in[4];
+    ViewPoint back[4];
+    ViewPoint out[CLIP_MAX];
+    ViewPoint other[CLIP_MAX];
+    int a[3];
+    int b[3];
+    int kept;
+    int all;
+    int most = 0;
+    int gone = 0;
+    int n;
+    int m;
+    int i;
+    int j;
+    int k;
+    int found;
+    int x;
+    int y;
+
+    for (k = 0; k < 20000; k++) {
+        /* A parallelogram, so that it is flat and convex. */
+        for (i = 0; i < 3; i++) {
+            a[i] = rnd(FIX(30));
+            b[i] = rnd(FIX(30));
+        }
+        in[0] = at(rnd(FIX(40)), rnd(FIX(40)), rnd(FIX(40)), 0);
+        in[1] = at(in[0].x + a[0], in[0].y + a[1], in[0].z + a[2], 1);
+        in[2] = at(in[1].x + b[0], in[1].y + b[1], in[1].z + b[2], 2);
+        in[3] = at(in[0].x + b[0], in[0].y + b[1], in[0].z + b[2], 3);
+        kept = 0;
+        for (i = 0; i < 4; i++)
+            kept += is_inside(&in[i], 0);
+        n = view_clip(out, in);
+        CHECK_EQ(n == 0 || (n >= 3 && n <= CLIP_MAX), 1);
+        if (n > most)
+            most = n;
+        gone += n == 0;
+        all = 0;
+        for (i = 0; i < n; i++) {
+            CHECK_EQ(is_inside(&out[i], 64), 1);
+            if (out[i].tag >= 0) {
+                all++;
+                CHECK_EQ(out[i].x, in[out[i].tag].x);
+                CHECK_EQ(out[i].z, in[out[i].tag].z);
+            }
+            view_project(&x, &y, &out[i]);
+            CHECK_NEAR(x, 160, VIEW_GUARD_PIXELS + 1);
+            CHECK_NEAR(y, 120, VIEW_GUARD_PIXELS + 1);
+        }
+        if (n > 0)
+            CHECK_EQ(all, kept);
+        if (kept == 4)
+            CHECK_EQ(n, 4);
+        /* The same face from behind meets the same planes. */
+        for (i = 0; i < 4; i++)
+            back[i] = in[3 - i];
+        m = view_clip(other, back);
+        CHECK_EQ(m, n);
+        for (i = 0; i < n; i++) {
+            found = 0;
+            for (j = 0; j < m; j++)
+                found |= out[i].x == other[j].x && out[i].y == other[j].y
+                         && out[i].z == other[j].z;
+            CHECK_EQ(found, 1);
+        }
+        if (failures > 5)
+            return;
+    }
+    CHECK_EQ(most >= 7, 1); /* the test did reach the hard cases */
+    CHECK_EQ(gone > 1000, 1);
+}
+
+int main(void)
+{
+    test_project();
+    test_ball();
+    test_outside();
+    test_area();
+    test_clip();
+    return check_done("test_view");
+}

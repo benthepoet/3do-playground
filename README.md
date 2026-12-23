@@ -24,7 +24,7 @@ Then open `build/smoke/menu.boot.png` to see the menu running.
 | Path | What it is |
 | --- | --- |
 | `src/core/` | Game logic. No 3DO code, so it's tested on the PC |
-| `src/platform/` | Display, input, sound, storage: all that touches the 3DO |
+| `src/platform/` | Display, input, time and 3D drawing: what the experiments share of the 3DO |
 | `src/experiments/` | One file for each experiment |
 | `src/main.c` | The menu, and the loop that runs the chosen experiment |
 | `tests/` | PC tests. Each `test_*.c` is one program |
@@ -44,12 +44,31 @@ Then open `build/smoke/menu.boot.png` to see the menu running.
 
 New `.c` files in `src/` or one directory below it are picked up by themselves.
 
+## Experiments
+
+**Moving square.** The D-pad moves it, and A logs its position. The smallest experiment, to copy from.
+
+**Flat-shaded 3D.** Solid shapes over a floor, one colour a face, and a camera to fly.
+
+| Button | What it does |
+| --- | --- |
+| Up, down | Move forward and back |
+| Left, right | Turn |
+| L, R | Step sideways |
+| A, B | Rise, sink |
+| C with up or down | Look up and down |
+| P | Spin the shapes, or stop them |
+| C with P | Turn the shapes one step |
+| X | Show or hide the time a frame takes: the worst of the last second, in milliseconds |
+
+`src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
+
 ## Adding an experiment
 
 1. Copy `src/experiments/moving_square.c`, and give it a name and the three functions described in `experiment.h`: `open`, `frame` and `close`. Put its rules in `src/core/`, with a PC test.
 2. Declare it in `src/experiments/experiment.h`, and add it to the table in `src/main.c`.
-3. `close` must free everything. The game logs the bytes that are missing after it, such as `game: closed Moving square, lost 0 bytes`. That doesn't cover Items, such as an IOReq or a thread: check by reading that each one is deleted.
-4. Add a scenario that opens it, checks its screen, goes back to the menu, and expects 0 bytes lost. The second experiment's scenario must also move the menu's selection, with two shots one loop apart: with one entry, nothing could test that.
+3. `close` must free everything. The game logs the bytes that are missing after it, such as `game: closed Moving square, lost 0 bytes`. An Item, such as an IOReq or a thread, may not show there: check by reading that each one is deleted.
+4. Add a scenario that opens it, checks its screen, goes back to the menu, and expects 0 bytes lost.
 
 ## Building
 
@@ -226,6 +245,7 @@ For your own game:
 
 - [3do-devkit](https://github.com/trapexit/3do-devkit) and its [development notes](https://github.com/trapexit/3do-devkit/tree/master/docs/devnotes)
 - [3dodev.com](https://3dodev.com): documentation, tools and file formats
+- [3do-docs](https://github.com/trapexit/3do-docs): the hardware specification, 3DO's developer talks and more
 - [Portfolio OS source](https://github.com/trapexit/portfolio_os)
 - [Opera emulator](https://github.com/libretro/opera-libretro)
 - [The 3DO Community Discord](https://discord.com/invite/kvM9cQG)

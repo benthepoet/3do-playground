@@ -18,12 +18,18 @@
 typedef struct Pad {
     unsigned int held;    /* down now */
     unsigned int pressed; /* went down since the last update */
+    unsigned int ignored; /* see pad_ignore_held */
 } Pad;
 
 void pad_init(Pad *pad);
 
 /* Call once a loop with the buttons that are down now. */
 void pad_update(Pad *pad, unsigned int down);
+
+/* Leave out the buttons that are down now until each has been let go. Call it
+ * when the screen changes hands, so that the A that chose a menu entry
+ * doesn't also act inside it. */
+void pad_ignore_held(Pad *pad);
 
 /* True once when X is pressed while L and R are held. No experiment may use
  * this combination: it always leads back to the menu. */
