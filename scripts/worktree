@@ -1,0 +1,62 @@
+#!/bin/sh
+# One branch, one worktree, one pull request.
+#   scripts/worktree new BRANCH    branch from the latest main, in a sibling
+#                                  directory: ../<repo>-<branch, / as ->
+#   scripts/worktree done BRANCH   after the merge: remove both
+#   scripts/worktree list
+set -eu
+
+die() { echo "worktree: $*" >&2; exit 1; }
+usage() { die "usage: worktree new BRANCH | done BRANCH | list"; }
+
+# The first entry is always the main checkout, from whichever worktree we run.
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+has_origin() { git -C "$main" remote get-url origin >/dev/null 2>&1; }
+
+cmd=${1:-}
+branch=${2:-}
+case $cmd in
+  list) exec git worktree list ;;
+  new|done) [ $# -eq 2 ] || usage ;;
+  *) usage ;;
+esac
+[ "$branch" != main ] || die "main has no worktree of its own"
+git check-ref-format --branch "$branch" >/dev/null || die "bad branch name"
+dir=$(dirname "$main")/$(basename "$main")-$(printf %s "$branch" | tr / -)
+
+if [ "$cmd" = new ]; then
+  [ ! -e "$dir" ] || die "$dir already exists"
+  base=main
+  if has_origin; then
+    git -C "$main" fetch --quiet origin main
+    base=origin/main
+  fi
+  git -C "$main" config core.hooksPath .githooks
+  git -C "$main" worktree add --quiet --no-track -b "$branch" "$dir" "$base"
+  echo "$dir"
+  exit 0
+fi
+
+# done: only when the work is safely in main. GitHub squash merges rewrite the
+# commits, so ask GitHub whether this exact commit was merged.
+tip=$(git -C "$main" rev-parse --verify --quiet "refs/heads/$branch") ||
+  die "no branch $branch"
+if has_origin; then git -C "$main" fetch --quiet origin main; fi
+merged=no
+for ref in main origin/main; do
+  if git -C "$main" merge-base --is-ancestor "$tip" "$ref" 2>/dev/null; then
+    merged=yes
+  fi
+done
+if [ $merged = no ] && has_origin; then
+  pr=$(cd "$main" && gh pr list --head "$branch" --state merged --limit 20 \
+    --json headRefOid --jq '.[].headRefOid' 2>/dev/null) || pr=
+  if printf '%s\n' "$pr" | grep -qx "$tip"; then merged=yes; fi
+fi
+[ $merged = yes ] || die "$branch has commits that are not in main; nothing removed"
+if [ -d "$dir" ]; then
+  # Refuses when there are uncommitted changes.
+  git -C "$main" worktree remove "$dir"
+fi
+git -C "$main" branch --quiet -D "$branch"
+echo "removed $branch"

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.cel binary
+*.aifc binary
+*.aiff binary
+*.png binary
+BannerScreen binary

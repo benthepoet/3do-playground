@@ -1,0 +1,16 @@
+# Hold right for half a second. The square moves 2 pixels a frame.
+# The first two shots are one game loop apart (1 frame here, at 60 loops a
+# second), so they show both screen buffers.
+shot 950 start
+shot 951 start-next
+press 1000:5:a
+press 1100:30:right
+press 1200:5:a
+shot 1250 moved
+# The game still answers, so it hasn't hung.
+press 1300:5:a
+
+expect game: ready
+expect game: pos 152 112
+expect game: pos 212 112
+expect game: pos 212 112

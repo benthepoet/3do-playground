@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run once after cloning: turn on the git hooks that keep commits and pushes
+# off main, and build the container image.
+set -e
+cd "$(dirname "$0")/.."
+git config core.hooksPath .githooks
+echo "git hooks on"
+image=$(container/tag.sh)
+if docker image inspect "$image" >/dev/null 2>&1; then
+  echo "container image $image is ready"
+else
+  container/build.sh
+fi

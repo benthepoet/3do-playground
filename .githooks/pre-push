@@ -1,0 +1,11 @@
+#!/bin/sh
+# Work reaches main only through a pull request. The one exception is the
+# first push, which creates main on an empty remote.
+while read -r _ _ remote_ref remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ] &&
+     [ -n "$(printf %s "$remote_sha" | tr -d 0)" ]; then
+    echo "pre-push: no pushes to main. Push your branch and open a pull request." >&2
+    exit 1
+  fi
+done
+exit 0
