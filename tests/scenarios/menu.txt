@@ -1,0 +1,30 @@
+# The menu, an experiment, and back, twice. The menu draws only when it
+# changes, so both screens must be right before and after. X alone, or with
+# one shoulder button, stays in the experiment. The second visit starts
+# afresh, and neither visit loses memory.
+shot 580 boot
+shot 581 boot-next
+press 600:5:a
+press 700:30:right
+press 750:5:x
+press 780:20:l
+press 785:5:x
+press 850:30:l,r
+press 860:5:x
+shot 950 back
+shot 951 back-next
+press 1000:5:a
+press 1100:5:a
+press 1200:30:l,r
+press 1210:5:x
+press 1300:5:a
+
+expect game: menu
+expect game: open Moving square
+expect game: closed Moving square, lost 0 bytes
+expect game: menu
+expect game: open Moving square
+expect game: pos 152 112
+expect game: closed Moving square, lost 0 bytes
+expect game: menu
+expect game: open Moving square

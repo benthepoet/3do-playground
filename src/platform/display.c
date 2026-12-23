@@ -2,7 +2,6 @@
 
 #include "displayutils.h"
 
-#define SCREENS 2
 #define ALL_BITS (-1)
 
 static ScreenContext sc;
@@ -17,7 +16,7 @@ Err display_open(void)
     err = OpenGraphicsFolio();
     if (err < 0)
         return err;
-    err = CreateBasicDisplay(&sc, DI_TYPE_DEFAULT, SCREENS);
+    err = CreateBasicDisplay(&sc, DI_TYPE_DEFAULT, DISPLAY_SCREENS);
     if (err < 0)
         return err;
     vram_io = CreateVRAMIOReq();
@@ -40,6 +39,14 @@ Err display_clear(void)
 Err display_draw(CCB *cels)
 {
     return DrawCels(sc.sc_BitmapItems[back], cels);
+}
+
+Err display_text(int x, int y, const char *text)
+{
+    static GrafCon gc; /* zeroed */
+
+    MoveTo(&gc, x, y);
+    return DrawText8(&gc, sc.sc_BitmapItems[back], (const u8 *)text);
 }
 
 Err display_flip(void)
