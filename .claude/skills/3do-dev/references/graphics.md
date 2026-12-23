@@ -1,6 +1,6 @@
 # Graphics
 
-Sources: [N] devkit notes, [S] SDK manuals, [P] Portfolio's source, [M] measured. See SKILL.md.
+Sources: [N] devkit notes, [S] SDK manuals, [P] Portfolio's source, [H] hardware documents, [T] 3DO's talks, [M] measured. See SKILL.md.
 
 ## The model
 
@@ -12,18 +12,34 @@ Sources: [N] devkit notes, [S] SDK manuals, [P] Portfolio's source, [M] measured
 ## Drawing fast
 
 1. **One `DrawCels` call.** Chain the cels, set `CCB_LAST` on the last, draw once. [N]
-2. **Build the list once and reuse it.** Each frame, change only what moved. Hide a cel with `CCB_SKIP` rather than relinking.
+2. **Build the list once and reuse it.** Each frame, change only what moved. To hide a few cels, set `CCB_SKIP`. It isn't free: 3DO's engineers put it at about 40 µs a cel [T], where Opera charges 2 [M]. If many are hidden, leave them out of the list.
 3. **Fewer bytes in.** A large cel scaled down still costs its full size, so store smaller versions for distant objects. [N] Prefer 4-bit coded, then 6-bit, then 8-bit, then 16-bit uncoded. A coded cel's palette has **32 entries**: 16 colours at 4 bits, 32 at 6 or 8 bits. [M, Opera]
 4. **Packed cels for transparency.** The engine skips runs of transparent pixels at once; "black is transparent" tests each one. [N][S]
 5. **Cel data in DRAM.** Drawing from VRAM is slower. [N]
 6. **Load a shared palette once.** For neighbours in the list with the same palette, leave `CCB_LDPLUT` off all but the first. It saved 0.3 ms a frame on an FZ-1; Opera shows no gain. [M]
 7. **Don't blend with the screen over large areas.** The engine must read the frame buffer back. Two see-through bars (320x68 in all) cost 4.8 ms on an FZ-1 against 3.1 solid, and missed every frame; Opera showed no difference. A darkened copy of the palette for whatever is behind looks the same and costs almost nothing. [M]
-8. **Cull and clip yourself** as well as setting the hardware's flags. [N] Of those, `CCB_ALSC` (line super clipping) works only if the bitmap also has `ASCALL` set, with `SetCEControl(bitmapItem, ASCALL, ASCALL)`; the default control word doesn't. `CCB_ACSC` isn't available. [S] In Opera `CCB_ALSC` makes no difference to the time. [M]
+8. **Cull and clip yourself** as well as setting the hardware's flags. [N] Of those, `CCB_ALSC` (line super clipping) works only if the bitmap also has `ASCALL` set, with `SetCEControl(bitmapItem, ASCALL, ASCALL)`; the default control word doesn't. `CCB_ACSC` isn't available. [S] Never use super clipping on a cel in left/right form (`PRE1_LRFORM`): a fault in the chip hangs the engine. [H] In Opera `CCB_ALSC` makes no difference to the time. [M]
+9. **Draw close to the art's own size.** Up to about 1.2 times enlargement, the engine uses a fast table. Beyond that it uses a slower method, whose cost levels out at about 4 times. [T] Flat colours are the exception: see [3d.md](3d.md).
+10. **Leave `CCB_ACE` set**, as `CreateCel` does. Without it, one of the two corner engines stands idle. [H]
+11. A coded cel can flash, fade or change colour through its palette alone, with no new pixels. [T]
 
 ## Clearing
 
 - Don't clear what cels will cover. A full-screen `FillRect` each frame halved one game's scrolling speed at the map's edges. [M] Clear only the strips that will show.
 - If you must clear it all, use `SetVRAMPages`, as `src/platform/display.c` does. It uses a VRAM hardware mode and is very fast. [S]
+
+## Turning a cel about its centre
+
+A cel's position is its top left corner, so it moves as the cel turns. For a `w` by `h` cel, scaled by `s`, with its centre at `cx`, `cy` [T]:
+
+```
+HDX =  cos * s    HDY = sin * s      (then << 4, as these two are 12.20)
+VDX = -sin * s    VDY = cos * s
+XPos = cx - (w * HDX + h * VDX) / 2
+YPos = cy - (w * HDY + h * VDY) / 2  (with HDX and HDY as 16.16)
+```
+
+A growing angle turns it clockwise on the screen. `HDDX` and `HDDY` are 0.
 
 ## CCB pitfalls
 
