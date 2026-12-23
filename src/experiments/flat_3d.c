@@ -199,8 +199,8 @@ static Err flat_frame(const Pad *pad)
     steps = ticks_step(&ticks, (unsigned int)now);
     camera_step(&camera, pad->held, steps);
     if ((pad->pressed & PAD_P) && (pad->held & PAD_C)) {
-        turned += TURN_STEP;
-        kprintf(LOG "turned %d\n", turned & ANGLE_MASK);
+        turned = (turned + TURN_STEP) & ANGLE_MASK;
+        kprintf(LOG "turned %d\n", turned);
     } else if (pad->pressed & PAD_P) {
         spinning = !spinning;
         if (spinning) {
