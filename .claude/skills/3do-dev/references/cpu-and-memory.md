@@ -9,7 +9,7 @@ Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
 - **No 16-bit loads or stores.** The compiler builds each `short` access from byte accesses. Where a loop walks an array of 16-bit values in order, read aligned 32-bit words and split them. [N][M]
 - **No divide.** `/` and `%` call `__rt_sdiv` or `__rt_udiv`, 20 to 140 cycles. Unsigned division by a constant power of two is a shift. For other constants, multiply by a reciprocal; [armdbccg](https://github.com/trapexit/armdbccg) generates the code. [N]
 - **Multiply exists but is slow.** Step values by adding in loops instead of multiplying them out. [N][M]
-- **No FPU, and no soft-float library either.** `float` and `double` compile, then fail to link with `_dadd`, `_dmul` and others undefined. `long long` fails the same way. [M] For 16.16 fixed point use the operamath library (`operamath.h`: `MulSF16`, `DivSF16`, `SqrtF16`, matrices). Its array forms save a library call for each element. [N]
+- **No FPU, and no soft-float library either.** `float` and `double` compile, then fail to link with `_dadd`, `_dmul` and others undefined. `long long` fails the same way. [M] For 16.16 fixed point use the operamath library (`operamath.h`: `MulSF16`, `DivSF16`, `SqrtF16`, matrices). Its array forms save a library call for each element. [N] Call `OpenMathFolio()` first. Costs, and the matrix calls, are in [3d.md](3d.md).
 
 ## C that compiles well
 

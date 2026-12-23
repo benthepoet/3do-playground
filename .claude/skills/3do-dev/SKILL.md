@@ -24,6 +24,7 @@ The 3DO is a 12.5 MHz ARM60 with no caches, no FPU and no divide instruction, 2 
 | --- | --- |
 | C style, types, division, fixed point, memory, stack | [references/cpu-and-memory.md](references/cpu-and-memory.md) |
 | Cels, CCBs, text, clearing, frame time, CRT safe area | [references/graphics.md](references/graphics.md) |
+| 3D: matrices, projection, polygons, shading, sorting | [references/3d.md](references/3d.md) |
 | Disc reads, file layout, NVRAM saves | [references/storage.md](references/storage.md) |
 | Sound formats, instruments, music | [references/audio.md](references/audio.md) |
 | Items, errors, waiting, threads, input, timing | [references/portfolio.md](references/portfolio.md) |
@@ -44,6 +45,7 @@ The 3DO is a 12.5 MHz ARM60 with no caches, no FPU and no divide instruction, 2 
 - Keep cel data in DRAM, not VRAM.
 - Never redraw or clear what hasn't changed or will be covered.
 - There is no Z-buffer. Sort back to front yourself.
+- For quads that touch, use cels of the same power-of-2 size, or gaps show between them.
 
 **Memory and OS**
 - Check every return value. An `Item` or `Err` below 0 is an error; print it with `PrintfSysErr`. A null pointer read may appear to work and fail on other consoles.
@@ -71,6 +73,7 @@ The 3DO is a 12.5 MHz ARM60 with no caches, no FPU and no divide instruction, 2 
 
 - **[N]** the 3do-devkit's [development notes](https://github.com/trapexit/3do-devkit/tree/master/docs/devnotes), collected from the homebrew community. In the container: `$TDO_DEVKIT_PATH/docs/devnotes/README.md`. **Read them in full once**, and check them again when the devkit's commit is updated.
 - **[S]** the 3DO SDK manuals, in `$TDO_DEVKIT_PATH/docs/3dosdk`, and online at https://3dodev.com/documentation.
-- **[M]** measured in an earlier project (a Micropolis port), on an FZ-1 unless it says Opera. Real numbers, but from one game and one console: measure your own.
+- **[P]** the source of Portfolio itself, at https://github.com/trapexit/portfolio_os. It settles what the manuals leave vague.
+- **[M]** measured: in an earlier project (a Micropolis port), on an FZ-1 unless it says Opera, and in `3d.md` with a benchmark in Opera. Real numbers, but from few programs and one console: measure your own.
 
-When they disagree, trust a measurement on hardware, then [N], then [S]. When you learn something new on hardware, add it to the reference file with its source, in its own pull request.
+When they disagree, trust a measurement on hardware, then [N] and [P], then [S]. When you learn something new on hardware, add it to the reference file with its source, in its own pull request.

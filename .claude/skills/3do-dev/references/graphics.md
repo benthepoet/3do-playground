@@ -18,7 +18,7 @@ Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
 5. **Cel data in DRAM.** Drawing from VRAM is slower. [N]
 6. **Load a shared palette once.** For neighbours in the list with the same palette, leave `CCB_LDPLUT` off all but the first. It saved 0.3 ms a frame on an FZ-1; Opera shows no gain. [M]
 7. **Don't blend with the screen over large areas.** The engine must read the frame buffer back. Two see-through bars (320x68 in all) cost 4.8 ms on an FZ-1 against 3.1 solid, and missed every frame; Opera showed no difference. A darkened copy of the palette for whatever is behind looks the same and costs almost nothing. [M]
-8. **Cull and clip yourself** as well as setting the hardware's flags. [N]
+8. **Cull and clip yourself** as well as setting the hardware's flags. [N] Of those, `CCB_ALSC` (line super clipping) works only if the bitmap also has `ASCALL` set, with `SetCEControl(bitmapItem, ASCALL, ASCALL)`; the default control word doesn't. `CCB_ACSC` isn't available. [S] In Opera `CCB_ALSC` makes no difference to the time. [M]
 
 ## Clearing
 
@@ -31,7 +31,8 @@ Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
 - **Pointers may be relative.** `CCB_NPABS`, `CCB_SPABS` and `CCB_PPABS` say that next, source and palette pointers are absolute. Set the flag if you store a real address.
 - **Every source row is word-aligned and at least 2 words (8 bytes)**, used or not. [N] A 4-pixel-wide 4-bit cel still needs 8 bytes a row.
 - `ccb_XPos`, `ccb_YPos`, `VDX`, `VDY` are 16.16. `HDX` and `HDY` are 12.20: unscaled is `HDX = 1 << 20`, `VDY = 1 << 16`.
-- `MapCel`, `FastMapCel` and `MapP2Cel` are **not** interchangeable. `FastMapCelInit` rewrites `ccb_Width` and `ccb_Height`, so call it exactly once for a cel and never use `MapCel` on that cel after. [N][S]
+- `MapCel`, `FastMapCel` and `MapP2Cel` are **not** interchangeable. `FastMapCelInit` rewrites `ccb_Width` and `ccb_Height`, so call it exactly once for a cel and never use `MapCel` on that cel after. [N][S] [3d.md](3d.md) has their costs, corner order and rounding.
+- `CCB_LDSIZE`, `CCB_LDPRS` and `CCB_LDPPMP` must stay set, as `CreateCel` leaves them. Without one, the engine expects a shorter CCB than the C struct. [S]
 - **Black.** The display shows a frame-buffer pixel of exactly 0 as the background colour, so the engine turns black into near-black (red 1 of 31). Set `CCB_NOBLK` for true 0. In a cel without `CCB_BGND`, value 0 is transparent. [M]
 - A list that loops, or bad cel data, hangs the engine until its watchdog fires, after about a second. [S]
 - `CreateBitmap` has a bug: it sets clipping from the bitmap's size, not the clip values you give. [N] It also refuses some widths: 288 failed, 320 worked. [M]

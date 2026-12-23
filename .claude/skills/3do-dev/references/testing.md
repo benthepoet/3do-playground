@@ -30,12 +30,12 @@ It may miss flicker or tearing from drawing on the visible screen, because a sho
 
 ## The emulator runner
 
-To try something without a scenario, use `build/tools/oprun`, which runs a disc with no window. Its options are at the top of `tools/emu/oprun.c`. For example, press P at frame 900 and take a picture:
+To try something without a scenario, use `build/tools/oprun`, which runs a disc with no window. Its options are at the top of `tools/emu/oprun.c`. For example, press P at frame 900 and take a picture (`NAME` is set in `project.mk`):
 
 ```sh
 make smoke   # builds the ISO and oprun
 container/run.sh sh -c 'mkdir -p build/try/sys && build/tools/oprun \
-  --core $OPERA_CORE --system build/try/sys --iso build/release/3do-starter.iso \
+  --core $OPERA_CORE --system build/try/sys --iso build/release/NAME.iso \
   --frames 1000 --press 900:5:p --shot 960:build/try/s.rgb555 --log build/try/log.txt &&
   python3 tools/emu/shot2png.py build/try/s.rgb555 build/try/s.png'
 ```
@@ -55,6 +55,7 @@ container/run.sh sh -c 'mkdir -p build/try/sys && build/tools/oprun \
 | `-za0` builds | work | did not load [M] |
 | Disc seeks and load times | not authoritative | slow |
 | Memory | up to 16 MB if set | 2 MB + 1 MB |
+| Source pixels of an upright, scaled-down cel | no cost [M] | cost their full size [N] |
 
 So Opera can prove something is broken or too slow, but it can't prove it's fine.
 
@@ -63,6 +64,7 @@ So Opera can prove something is broken or too slow, but it can't prove it's fine
 - Time with `GetUSecTime` around the work, and report the **worst** frame of the last second as well as the average. Leave the readout in debug builds.
 - Measure the worst case: most sprites, busiest level, screen edges, every overlay.
 - Check movement too. Hold a direction for N frames in Opera, and compare the distance moved with the distance expected: dropped frames show up exactly.
+- **`kprintf` prints at most 3 values** after the format. A fourth comes out as garbage, with no warning. [M, Opera] Use two calls, or `printf`.
 - Change one thing at a time, and write down the numbers and where they came from. If it isn't clearly faster, take it out.
 - `sysload` shows CPU and DSP use on screen (see `disc/README.md`). [N]
 
