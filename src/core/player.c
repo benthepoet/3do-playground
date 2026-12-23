@@ -1,5 +1,8 @@
 #include "core/player.h"
 
+#include "core/pad.h"
+#include "core/screen.h"
+
 static int clamp(int v, int lo, int hi)
 {
     if (v < lo)
@@ -15,18 +18,18 @@ void player_init(Player *p)
     p->y = (SCREEN_H - PLAYER_SIZE) / 2;
 }
 
-void player_step(Player *p, unsigned int moves)
+void player_step(Player *p, unsigned int held)
 {
     int x = p->x;
     int y = p->y;
 
-    if (moves & MOVE_LEFT)
+    if (held & PAD_LEFT)
         x -= PLAYER_SPEED;
-    if (moves & MOVE_RIGHT)
+    if (held & PAD_RIGHT)
         x += PLAYER_SPEED;
-    if (moves & MOVE_UP)
+    if (held & PAD_UP)
         y -= PLAYER_SPEED;
-    if (moves & MOVE_DOWN)
+    if (held & PAD_DOWN)
         y += PLAYER_SPEED;
 
     p->x = clamp(x, SAFE_LEFT, SAFE_RIGHT - PLAYER_SIZE);

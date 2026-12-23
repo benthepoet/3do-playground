@@ -1,10 +1,12 @@
 # Hold down and left for longer than it takes to cross the screen. The square
 # stops at the corner of the safe area, not at the edge of the screen.
+press 600:5:a
 press 1000:150:down,left
 press 1200:5:a
 shot 1250 corner
 press 1300:5:a
 
-expect game: ready
+expect game: menu
+expect game: open Moving square
 expect game: pos 16 208
 expect game: pos 16 208

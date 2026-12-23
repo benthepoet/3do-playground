@@ -1,8 +1,7 @@
 # 3DO playground
 
-Experiments with 2D and 3D game mechanics for the 3DO, on one disc. It's built on [3do-project-starter](https://github.com/benthepoet/3do-project-starter), which provides:
+Experiments with 2D and 3D game mechanics for the 3DO, on one disc. It boots to a menu: pick an experiment with up, down and A, and hold L and R and press X to come back. It's built on [3do-project-starter](https://github.com/benthepoet/3do-project-starter), which provides:
 
-- a small working program: a square you move with the D-pad,
 - a **Docker build** with [trapexit's 3do-devkit](https://github.com/trapexit/3do-devkit) and everything else pinned,
 - **tests** on the PC and in a headless 3DO emulator, so an agent can see what it made,
 - a **pull request workflow** with one branch and one worktree for each task,
@@ -18,7 +17,7 @@ make             # tests, then build/release/3do-playground.iso
 make check       # everything CI runs
 ```
 
-Then open `build/smoke/move-right.moved.png` to see the game running.
+Then open `build/smoke/menu.boot.png` to see the menu running.
 
 ## Layout
 
@@ -26,7 +25,8 @@ Then open `build/smoke/move-right.moved.png` to see the game running.
 | --- | --- |
 | `src/core/` | Game logic. No 3DO code, so it's tested on the PC |
 | `src/platform/` | Display, input, sound, storage: all that touches the 3DO |
-| `src/main.c` | The main loop, joining the two |
+| `src/experiments/` | One file for each experiment |
+| `src/main.c` | The menu, and the loop that runs the chosen experiment |
 | `tests/` | PC tests. Each `test_*.c` is one program |
 | `tests/scenarios/` | Emulator tests, each with its approved pictures |
 | `disc/` | Files copied onto the disc. See [disc/README.md](disc/README.md) |
@@ -43,6 +43,13 @@ Then open `build/smoke/move-right.moved.png` to see the game running.
 | `.githooks/`, `.github/` | Guards for `main`, CI, and the pull request template |
 
 New `.c` files in `src/` or one directory below it are picked up by themselves.
+
+## Adding an experiment
+
+1. Copy `src/experiments/moving_square.c`, and give it a name and the three functions described in `experiment.h`: `open`, `frame` and `close`. Put its rules in `src/core/`, with a PC test.
+2. Declare it in `src/experiments/experiment.h`, and add it to the table in `src/main.c`.
+3. `close` must free everything. The game logs the bytes that are missing after it, such as `game: closed Moving square, lost 0 bytes`. That doesn't cover Items, such as an IOReq or a thread: check by reading that each one is deleted.
+4. Add a scenario that opens it, checks its screen, goes back to the menu, and expects 0 bytes lost. The second experiment's scenario must also move the menu's selection, with two shots one loop apart: with one entry, nothing could test that.
 
 ## Building
 
@@ -144,16 +151,21 @@ When you learn something on real hardware, add it to the skill in a pull request
 A scenario plays the real disc in headless Opera, presses buttons, and checks what's on the screen and in the debug log. Each is a text file in `tests/scenarios/`:
 
 ```
-# Hold right for half a second. The square moves 2 pixels a frame.
+# Open the moving square and hold right for half a second. It moves 2 pixels a
+# frame. The first two shots are one game loop apart (1 frame here, at 60 loops
+# a second), so they show both screen buffers.
+press 600:5:a
 shot 950 start
 shot 951 start-next
 press 1000:5:a
 press 1100:30:right
 press 1200:5:a
 shot 1250 moved
+# The game still answers, so it hasn't hung.
 press 1300:5:a
 
-expect game: ready
+expect game: menu
+expect game: open Moving square
 expect game: pos 152 112
 expect game: pos 212 112
 expect game: pos 212 112
@@ -165,14 +177,14 @@ expect game: pos 212 112
 | `shot FRAME LABEL` | The screen must match `<scenario>.LABEL.png`, pixel for pixel |
 | `expect game: TEXT` | The game must log this line with `kprintf`. Together, the `expect` lines must be all the `game: ` lines it logs, in order |
 
-Frames count from power-on, 60 a second. The starter is running by frame 300; a game that loads more starts later, so leave a margin. Runs repeat exactly, so any difference comes from a change to the game, the devkit or the emulator.
+Frames count from power-on, 60 a second. The menu is running by frame 300; a game that loads more starts later, so leave a margin. Runs repeat exactly, so any difference comes from a change to the game, the devkit or the emulator.
 
 To add one, write the file, run `make smoke SCENARIO=<name>`, and look at the new pictures in `build/smoke/`. If they're right, run `make approve SCENARIO=<name>` and commit them.
 
 When a picture differs, `make smoke` says how many pixels and where, and saves a `.diff.png` with the changes in white. If the change is what you wanted, approve it. The pull request then shows the old and new pictures side by side, so **look at them before you merge**: approving a wrong picture makes the test pass.
 
 - Take shots when the screen is still, or at a moment that always comes on the same frame. After a change to loading times, a shot of something moving will differ.
-- For each kind of still screen, have one scenario take two shots, one game loop apart, while the game keeps flipping buffers. The display has two buffers, and a fault in one shows only on every other loop. One loop is 1 frame if the game runs at 60 loops a second, as the starter does, 2 at 30 and 3 at 20.
+- For each kind of still screen, have one scenario take two shots, one game loop apart, while the game keeps flipping buffers. The display has two buffers, and a fault in one shows only on every other loop. One loop is 1 frame if the game runs at 60 loops a second, as the menu and the moving square do, 2 at 30 and 3 at 20.
 - End with a press that makes the game log something. A game that hung on the last screen would otherwise pass.
 - Start other debug output with something else than `game: `, and scenarios ignore it.
 - This compares what Opera draws. It can't show overscan, colours on a CRT, or frame times on a console. It may also miss flicker and tearing from drawing on the screen that is on show, because a shot shows only one moment.
