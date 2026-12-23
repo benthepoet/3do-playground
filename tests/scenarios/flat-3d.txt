@@ -1,0 +1,27 @@
+# Choose the second entry of the menu, and look at the flat-shaded scene. Each
+# pair of shots is one game loop apart, so it shows both screen buffers. The
+# shapes stand still until P. The time readout is hidden, because it changes.
+press 600:5:down
+shot 650 chosen
+shot 651 chosen-next
+press 700:5:a
+press 800:5:x
+shot 900 start
+shot 901 start-next
+# The shapes spin, then stop, and the camera hasn't moved.
+press 950:5:p
+press 1050:5:p
+# Back in the menu, no memory is missing.
+press 1150:30:l,r
+press 1160:5:x
+press 1300:5:a
+
+expect game: menu
+expect game: open Flat-shaded 3D
+expect game: spin 1
+expect game: camera 0 8 -26
+expect game: spin 0
+expect game: camera 0 8 -26
+expect game: closed Flat-shaded 3D, lost 0 bytes
+expect game: menu
+expect game: open Flat-shaded 3D

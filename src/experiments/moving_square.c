@@ -43,7 +43,7 @@ static Err square_frame(const Pad *pad)
     square->ccb_XPos = (Coord)player.x << 16; /* 16.16 fixed point */
     square->ccb_YPos = (Coord)player.y << 16;
 
-    err = display_clear();
+    err = display_clear(0);
     if (err < 0)
         return err;
     return display_draw(square);

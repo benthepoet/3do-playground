@@ -29,10 +29,11 @@ Err display_open(void)
     return 0;
 }
 
-Err display_clear(void)
+Err display_clear(unsigned int rgb15)
 {
     /* The VRAM hardware clears whole pages, far faster than FillRect. */
-    return SetVRAMPages(vram_io, sc.sc_Bitmaps[back]->bm_Buffer, 0,
+    return SetVRAMPages(vram_io, sc.sc_Bitmaps[back]->bm_Buffer,
+                        ((s32)rgb15 << 16) | (s32)rgb15,
                         (s32)sc.sc_NumBitmapPages, ALL_BITS);
 }
 

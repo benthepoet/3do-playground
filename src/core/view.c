@@ -1,0 +1,145 @@
+#include "core/view.h"
+
+#define PLANES 5 /* near, right, left, top, bottom */
+
+int view_ball(int x, int y, int z, int radius)
+{
+    if (x < 0)
+        x = -x;
+    if (y < 0)
+        y = -y;
+    if (z + radius < VIEW_NEAR)
+        return 0;
+    /* A side plane passes through the eye and the screen's edge. The
+     * distance beyond it is (x * 200 - z * 160) / 256.1 for the width and
+     * (y * 200 - z * 120) / 233.2 for the height. Both are divided by 8
+     * here, and the radius is rounded up. */
+    if (x * (VIEW_DIST / 8) - z * (SCREEN_W / 16) > radius * 33)
+        return 0;
+    return y * (VIEW_DIST / 8) - z * (SCREEN_H / 16) <= radius * 30;
+}
+
+int view_outside(int x, int y, int z)
+{
+    /* The edges are at x = 160 / 200 z and y = 120 / 200 z. The sums are
+     * shifts and adds, far cheaper than a division, and hold behind the eye
+     * too. */
+    int x5 = x * (VIEW_DIST / 40);
+    int y5 = y * (VIEW_DIST / 40);
+    int zx = z * (SCREEN_W / 2 / 40);
+    int zy = z * (SCREEN_H / 2 / 40);
+    int out = 0;
+
+    if (x5 < -zx)
+        out |= OUT_LEFT;
+    if (x5 > zx)
+        out |= OUT_RIGHT;
+    if (y5 > zy)
+        out |= OUT_TOP;
+    if (y5 < -zy)
+        out |= OUT_BOTTOM;
+    if (z < VIEW_NEAR)
+        out |= OUT_NEAR;
+    return out;
+}
+
+/* How far a point is inside a plane, in units that differ by plane. */
+static int inside(const ViewPoint *p, int plane)
+{
+    switch (plane) {
+    case 0:
+        return p->z - VIEW_NEAR;
+    case 1:
+        return p->z * VIEW_GUARD - p->x;
+    case 2:
+        return p->z * VIEW_GUARD + p->x;
+    case 3:
+        return p->z * VIEW_GUARD - p->y;
+    default:
+        return p->z * VIEW_GUARD + p->y;
+    }
+}
+
+/* armcc warns about struct assignment, and a warning fails the build. */
+static void copy(ViewPoint *to, const ViewPoint *from)
+{
+    to->x = from->x;
+    to->y = from->y;
+    to->z = from->z;
+    to->tag = from->tag;
+}
+
+/* Always from the corner that stays to the one that goes, whichever way
+ * round the face has them, so that both faces on an edge agree. */
+static void cut(ViewPoint *out, const ViewPoint *in, int in_d,
+                const ViewPoint *gone, int gone_d)
+{
+    int t = fix_ratio(in_d, in_d - gone_d);
+
+    out->x = in->x + fix_mul(gone->x - in->x, t);
+    out->y = in->y + fix_mul(gone->y - in->y, t);
+    out->z = in->z + fix_mul(gone->z - in->z, t);
+    out->tag = -1;
+}
+
+int view_clip(ViewPoint *out, const ViewPoint *in)
+{
+    ViewPoint spare[CLIP_MAX];
+    ViewPoint *from = spare;
+    ViewPoint *to = out; /* PLANES is odd, so the last pass writes here too */
+    ViewPoint *swap;
+    int count = 4;
+    int plane;
+    int n;
+    int i;
+    int j;
+    int d;
+    int next;
+
+    for (i = 0; i < 4; i++)
+        copy(&from[i], &in[i]);
+    for (plane = 0; plane < PLANES; plane++) {
+        n = 0;
+        d = inside(&from[0], plane);
+        for (i = 0; i < count; i++) {
+            j = i + 1 < count ? i + 1 : 0;
+            next = inside(&from[j], plane);
+            if (d >= 0) {
+                copy(&to[n++], &from[i]);
+                if (next < 0)
+                    cut(&to[n++], &from[i], d, &from[j], next);
+            } else if (next >= 0) {
+                cut(&to[n++], &from[j], next, &from[i], d);
+            }
+            d = next;
+        }
+        if (n < 3)
+            return 0;
+        count = n;
+        swap = from;
+        from = to;
+        to = swap;
+    }
+    return count;
+}
+
+/* VIEW_DIST * v / z in whole pixels, rounded towards 0. */
+static int pixels(int v, int z)
+{
+    int a = v < 0 ? -v : v;
+
+    /* A quarter of a, so that the ratio is at most 1. */
+    a = fix_ratio(a / VIEW_GUARD, z) * VIEW_GUARD_PIXELS >> 16;
+    return v < 0 ? -a : a;
+}
+
+void view_project(int *sx, int *sy, const ViewPoint *p)
+{
+    *sx = SCREEN_W / 2 + pixels(p->x, p->z);
+    *sy = SCREEN_H / 2 - pixels(p->y, p->z);
+}
+
+int view_area2(const int *x, const int *y)
+{
+    return (x[2] - x[0]) * (y[3] - y[1]) - (x[3] - x[1]) * (y[2] - y[0]);
+}
