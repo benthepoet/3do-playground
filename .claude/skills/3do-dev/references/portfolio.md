@@ -31,7 +31,7 @@ A tight loop starves lower-priority tasks and can stall the disc or audio code y
 - `InitControlPad(n)` once, then `DoControlPad(pad, &buttons, continuous)` each frame. Buttons in `continuous` are reported while held; the rest once for each press.
 - Buttons: D-pad, A, B, C, L, R, X (stop) and P (play/pause). Players expect P to pause.
 - Read the pad once a frame, turn it into game actions, and pass those to `src/core/`. Don't let `Control*` constants into the core.
-- **Read the pad as late as you can**, just before you use it. New data arrives part of the way through each field, by about line 40 with one pad. Reading it straight after the flip gives you the previous field's, and players can feel that 1/60 s. [T]
+- **Read the pad as late as you can**, just before you use it. New data arrives part of the way through each field, as early as line 40, and later with more devices attached. Reading it straight after the flip gives you the previous field's, and players can feel that 1/60 s. [T]
 - When your program regains the input focus, ignore buttons that were already down. When it loses it, act as if all were released. [T] This matters only if you listen to the Event Broker yourself.
 - A pad may be unplugged. Handle an error from the call.
 - Pads daisy-chain, and other devices exist (mouse, light gun). `event.h` covers them.

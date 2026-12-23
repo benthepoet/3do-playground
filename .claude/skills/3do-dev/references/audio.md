@@ -30,7 +30,7 @@ Variable-rate instruments cost more of the DSP. Use them only when pitch must ch
 
 The DSP has 512 words of code, 256 variables and 13 input channels for samples, shared by everything that is playing. [T]
 
-**Effects without samples.** Instruments such as `rednoise.dsp`, `filterednoise.dsp`, `sawenvsvfenv.dsp`, `triangle_lfo.dsp` and `svfilter.dsp` make sounds from nothing, so they use no RAM and never audibly loop. Low noise suits engines, wind and rockets; a slow oscillator on a filter's frequency gives helicopters. [T]
+**Effects without samples.** Instruments such as `rednoise.dsp`, `filterednoise.dsp` and `sawenvsvfenv.dsp` make sound without a sample. They save RAM and never audibly loop, but take more of the DSP, which usually runs out first. `triangle_lfo.dsp` and `svfilter.dsp` shape other sounds. Low noise suits engines, wind and rockets; a slow oscillator on a filter's frequency gives helicopters. [T]
 
 ## Practice
 

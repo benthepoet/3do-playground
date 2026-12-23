@@ -9,7 +9,7 @@ It's a 2x drive: about 300 KB/s at best, and seeks are slow. Load times are a de
 - Read **32 KB or more** at a time. [N][S]
 - **A seek takes at least 100 ms, and up to a second.** [T]
 - **Opening a file can need seeks of its own**, to find it in its directory, and your task waits. Open files a second or two before you need them. [T]
-- For a large world, let neighbouring areas overlap, and start loading the next one when the player enters the overlap. (3DO's patent US 5,577,180.)
+- For a large world, let neighbouring areas overlap, and start loading the next one when the player enters the overlap. (Patent US 5,577,180, in 3do-docs.)
 - **Few files.** Join small files into one with a table of contents, read it whole, and split it in memory. [N][S]
 - **Don't alternate between open files.** Each switch is a seek. To stream sound and data together, interleave them in one file (the DataStreamer libraries do this). [N][S]
 - **Never assume a rate.** Buffer enough to ride out one lost rotation, 150 ms. Handle a late read as a glitch, not a crash. [N][S]
