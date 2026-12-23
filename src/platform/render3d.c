@@ -10,6 +10,7 @@
 #include "core/fix.h"
 #include "core/view.h"
 #include "platform/display.h"
+#include "platform/log.h"
 
 #define PIXEL_WORDS 2 /* a cel's row is never shorter */
 
@@ -137,6 +138,10 @@ void render_points(const int (*points)[3], int count, const int pos[3],
     int x;
     int y;
 
+    /* The matrix call runs on through memory if it is given a count of 0. */
+    if (count < 1 || count > RENDER_MAX_POINTS)
+        check(BADSIZE, "render_points count");
+
     /* p * axes + d = (p + o) * axes, where o is d turned back. So one matrix
      * call can turn, move and project. */
     for (i = 0; i < 3; i++)
@@ -167,7 +172,7 @@ void render_points(const int (*points)[3], int count, const int pos[3],
 
     /* The call checks nothing. Behind the eye its x and y mean nothing. In
      * front they can't have wrapped: that takes |x| over 163 at the near
-     * plane, and points are within 100. */
+     * plane, and points are within 120. */
     all_good = 1;
     for (i = 0; i < count; i++) {
         good[i] = 0;

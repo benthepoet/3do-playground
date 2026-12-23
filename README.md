@@ -58,6 +58,7 @@ New `.c` files in `src/` or one directory below it are picked up by themselves.
 | A, B | Rise, sink |
 | C with up or down | Look up and down |
 | P | Spin the shapes, or stop them |
+| C with P | Turn the shapes one step |
 | X | Show or hide the time a frame takes: the worst of the last second, in milliseconds |
 
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.

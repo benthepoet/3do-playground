@@ -1,13 +1,14 @@
 /* Solid shapes over a floor, one colour a face, and a camera to fly.
  *
  * D-pad: move and turn. L, R: step sideways. A, B: rise, sink. C with up or
- * down: look. P: spin the shapes, or stop them. X: show or hide the time that
+ * down: look. P: spin the shapes, or stop them; with C, turn them one step. X: show or hide the time that
  * a frame takes, the worst of the last second, in milliseconds. */
 #include "experiments/experiment.h"
 
 #include "core/camera.h"
 #include "core/fix.h"
 #include "core/mesh.h"
+#include "core/readout.h"
 #include "core/rotate.h"
 #include "core/screen.h"
 #include "core/shade.h"
@@ -47,6 +48,8 @@ static const Body bodies[] = {
       RGB15(9, 27, 27) }
 };
 
+#define TURN_STEP 32 /* ticks of spin, for C with P */
+
 #define BODIES ((int)(sizeof(bodies) / sizeof(bodies[0])))
 
 /* Up, to the left and towards where the camera starts: (-2, 6, -3) / 7. */
@@ -63,7 +66,7 @@ static int was_dropped;
 static int show_time;
 static u32 worst; /* microseconds, in this second */
 static int worst_ticks;
-static char readout[] = "00.0 MS";
+static char readout[READOUT_SIZE];
 
 static Err flat_open(void)
 {
@@ -94,6 +97,7 @@ static Err flat_open(void)
     show_time = 1;
     worst = 0;
     worst_ticks = 0;
+    readout_format(readout, 0);
     return 0;
 }
 
@@ -163,7 +167,6 @@ static Err draw_time(u32 started, int steps)
 {
     u32 now;
     Err err;
-    int tenths;
 
     err = clock_read(&now);
     if (err < 0)
@@ -172,12 +175,7 @@ static Err draw_time(u32 started, int steps)
         worst = now - started;
     worst_ticks += steps;
     if (worst_ticks >= TICKS_PER_SEC) {
-        tenths = (int)(worst / 100);
-        if (tenths > 999)
-            tenths = 999;
-        readout[0] = (char)('0' + tenths / 100);
-        readout[1] = (char)('0' + tenths / 10 % 10);
-        readout[3] = (char)('0' + tenths % 10);
+        readout_format(readout, (unsigned int)worst);
         worst = 0;
         worst_ticks = 0;
     }
@@ -199,7 +197,10 @@ static Err flat_frame(const Pad *pad)
         return err;
     steps = ticks_step(&ticks, (unsigned int)now);
     camera_step(&camera, pad->held, steps);
-    if (pad->pressed & PAD_P) {
+    if ((pad->pressed & PAD_P) && (pad->held & PAD_C)) {
+        turned += TURN_STEP;
+        kprintf(LOG "turned %d\n", turned & ANGLE_MASK);
+    } else if (pad->pressed & PAD_P) {
         spinning = !spinning;
         kprintf(LOG "spin %d\n", spinning);
         kprintf(LOG "camera %d %d %d\n", camera.pos[0] >> 16,

@@ -1,23 +1,36 @@
 # Choose the second entry of the menu, and look at the flat-shaded scene. Each
 # pair of shots is one game loop apart, so it shows both screen buffers. The
-# shapes stand still until P. The time readout is hidden, because it changes.
+# readout is hidden, because its time changes.
 press 600:5:down
 shot 650 chosen
 shot 651 chosen-next
-press 700:5:a
+# Held for half a second, the A that starts it must not lift the camera.
+press 700:30:a
 press 800:5:x
 shot 900 start
 shot 901 start-next
+# One step turns every shape, by the same angle at any frame rate.
+press 920:15:c
+press 925:5:p
+shot 960 turned
 # The shapes spin, then stop, and the camera hasn't moved.
-press 950:5:p
+press 1000:5:p
 press 1050:5:p
 # Back in the menu, no memory is missing.
 press 1150:30:l,r
 press 1160:5:x
+# A second visit starts afresh. The readout shows 0 for the first second,
+# also after hiding it and showing it again.
 press 1300:5:a
+shot 1325 fresh
+press 1330:5:x
+press 1340:5:x
+shot 1350 shown-again
+press 1450:5:p
 
 expect game: menu
 expect game: open Flat-shaded 3D
+expect game: turned 32
 expect game: spin 1
 expect game: camera 0 8 -26
 expect game: spin 0
@@ -25,3 +38,5 @@ expect game: camera 0 8 -26
 expect game: closed Flat-shaded 3D, lost 0 bytes
 expect game: menu
 expect game: open Flat-shaded 3D
+expect game: spin 1
+expect game: camera 0 8 -26

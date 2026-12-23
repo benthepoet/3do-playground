@@ -11,12 +11,12 @@
  *   render_end.
  *
  * There is no depth buffer. A later face covers an earlier one. Positions
- * are 16.16, and no point may be 100 units or more from the eye. */
+ * are 16.16, and no point may be 120 units or more from the eye. */
 
 #define RENDER_MAX_POINTS 49 /* in one render_points */
 
-/* max_cels: a face takes one, and up to four where the screen's edge or the
- * near plane cuts it. */
+/* max_cels: a face takes one, and up to four where the near
+ * plane or the guard, far outside the screen, cuts it. */
 Err render_open(int max_cels);
 void render_close(void);
 
@@ -26,7 +26,7 @@ void render_begin(const int eye[3], int axes[3][3]);
 /* False if a ball at pos is out of sight. depth is for sorting. */
 int render_sees(const int pos[3], int radius, int *depth);
 
-/* Place an object's points: turned by axes, or not at all when that is NULL,
+/* Place an object's points, 1 to RENDER_MAX_POINTS of them: turned by axes, or not at all when that is NULL,
  * then moved to pos. */
 void render_points(const int (*points)[3], int count, const int pos[3],
                    int axes[3][3]);

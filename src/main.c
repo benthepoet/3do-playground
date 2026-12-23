@@ -79,6 +79,7 @@ static void run_experiment(const Experiment *ex, Pad *pad)
 
     check(ex->open(), ex->name);
     kprintf(LOG "open %s\n", ex->name);
+    pad_ignore_held(pad); /* the A that chose it */
     for (;;) {
         check(input_read(pad), "input_read");
         if (pad_wants_menu(pad))
