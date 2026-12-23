@@ -48,8 +48,8 @@ New `.c` files in `src/` or one directory below it are picked up by themselves.
 
 1. Copy `src/experiments/moving_square.c`, and give it a name and the three functions described in `experiment.h`: `open`, `frame` and `close`. Put its rules in `src/core/`, with a PC test.
 2. Declare it in `src/experiments/experiment.h`, and add it to the table in `src/main.c`.
-3. `close` must free everything. The game logs the bytes that are missing after it, such as `game: closed Moving square, lost 0 bytes`.
-4. Add a scenario that opens it, checks its screen, goes back to the menu, and expects 0 bytes lost.
+3. `close` must free everything. The game logs the bytes that are missing after it, such as `game: closed Moving square, lost 0 bytes`. That doesn't cover Items, such as an IOReq or a thread: check by reading that each one is deleted.
+4. Add a scenario that opens it, checks its screen, goes back to the menu, and expects 0 bytes lost. The second experiment's scenario must also move the menu's selection, with two shots one loop apart: with one entry, nothing could test that.
 
 ## Building
 

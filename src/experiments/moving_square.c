@@ -4,6 +4,7 @@
 
 #include "celutils.h"
 #include "graphics.h"
+#include "operror.h"
 
 #include "core/player.h"
 #include "platform/display.h"
@@ -21,7 +22,7 @@ static Err square_open(void)
      * can reach, and fills in every field. */
     square = CreateCel(PLAYER_SIZE, PLAYER_SIZE, 16, CREATECEL_UNCODED, NULL);
     if (square == NULL)
-        return -1;
+        return NOMEM;
     px = (u16 *)square->ccb_SourcePtr;
     for (i = 0; i < PLAYER_SIZE * PLAYER_SIZE; i++)
         px[i] = (u16)MakeRGB15(31, 20, 4);

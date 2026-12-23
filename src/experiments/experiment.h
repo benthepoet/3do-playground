@@ -18,7 +18,9 @@ typedef struct Experiment {
      * it, or cover it. */
     Err (*frame)(const Pad *pad);
 
-    /* Free everything. main.c logs the bytes that are still missing. */
+    /* Free everything. main.c logs the bytes that are still missing. It
+     * can't see Items (IOReqs, threads, sounds and so on), so check by eye
+     * that each one made in open is deleted here. */
     void (*close)(void);
 } Experiment;
 

@@ -25,6 +25,9 @@ static const Experiment *const experiments[] = {
 #define HELP_Y   (SAFE_BOTTOM - 2 * LINE_H)
 #define MARKER_W 16
 
+/* Refuses to compile when the list would run into the help text. */
+typedef char list_fits[EXPERIMENTS <= (HELP_Y - LIST_Y) / LINE_H ? 1 : -1];
+
 static void draw_menu(const Menu *menu)
 {
     Err err;
@@ -57,7 +60,7 @@ static void run_menu(Menu *menu, Pad *pad)
     for (;;) {
         check(input_read(pad), "input_read");
         if (pad->pressed & PAD_A)
-            return;
+            return; /* before menu_step: start the entry on show */
         if (menu_step(menu, pad))
             stale = DISPLAY_SCREENS;
         if (stale > 0) {

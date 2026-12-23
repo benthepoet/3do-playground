@@ -9,6 +9,8 @@ press 700:30:right
 press 750:5:x
 press 780:20:l
 press 785:5:x
+# Only an open experiment logs this, so the presses above didn't leave it.
+press 820:5:a
 press 850:30:l,r
 press 860:5:x
 shot 950 back
@@ -21,6 +23,7 @@ press 1300:5:a
 
 expect game: menu
 expect game: open Moving square
+expect game: pos 212 112
 expect game: closed Moving square, lost 0 bytes
 expect game: menu
 expect game: open Moving square

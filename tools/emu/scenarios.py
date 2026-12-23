@@ -15,7 +15,7 @@ A scenario is tests/scenarios/NAME.txt, one instruction a line:
 The expect lines must be all the "game: " lines that the game logs, in order:
 an extra or repeated line fails too.
 
-Frames count from power-on, 60 a second. The starter is running by frame 300.
+Frames count from power-on, 60 a second. The menu is running by frame 300.
 A run ends one second after the last press or shot. Runs repeat exactly,
 because the emulator's random seed is fixed and it doesn't read the real time.
 
@@ -37,7 +37,7 @@ from shot2png import W, read_png, read_shot, write_png
 SCENARIOS = Path("tests/scenarios")
 OUT = Path("build/smoke")
 OPRUN = "build/tools/oprun"
-PREFIX = "game: "  # LOG in src/main.c
+PREFIX = "game: "  # LOG in src/platform/log.h
 WALL_LIMIT = "300"  # seconds of real time for a run, in case the game hangs
 
 
