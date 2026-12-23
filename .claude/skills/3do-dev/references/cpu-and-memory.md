@@ -1,6 +1,6 @@
 # CPU and memory
 
-Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
+Sources: [N] devkit notes, [S] SDK manuals, [P] Portfolio's source, [M] measured. See SKILL.md.
 
 ## The CPU
 
@@ -42,6 +42,7 @@ The 3DO is big-endian and your PC isn't. Write files field by field in big-endia
 | I/O buffers | `MEMTYPE_DMA` |
 | Frame buffers, bitmaps for `SetVRAMPages` | `MEMTYPE_VRAM`, page-aligned |
 
+- An unchanged `AvailMem` doesn't prove that no Item leaked. The Item itself lives in the kernel's own memory: one IOReq that was never deleted left the free total unchanged. [P][M, Opera] Some leaks do show, such as a thread's stack, or many Items, once the kernel has to take another page. [P]
 - `FreeMem(ptr, size)` must be given the size that was allocated.
 - The SDK says not to put CCBs or DMA buffers in globals or on the stack. [S] Static CCBs do work on an FZ-1 [M], but a CCB on the stack also dies with its function while the list still points to it, so allocate.
 - Load long-lived data first, in one block per level, and free the whole block. With 1.4 MB, fragmentation is a real failure.

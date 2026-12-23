@@ -9,8 +9,9 @@ Load the **3do-dev** skill (`.claude/skills/3do-dev/SKILL.md`; if your tool has 
 ## Layout
 
 - `src/core/`: game logic in C89. No 3DO includes, no OS calls. Every rule here has a PC test in `tests/`.
-- `src/platform/`: everything that touches Portfolio or the hardware.
-- `src/main.c`: joins the two.
+- `src/platform/`: the display, pad, memory and other hardware code that experiments share.
+- `src/experiments/`: one file for each experiment on the disc. It may call Portfolio for its own cels and data. README.md, under "Adding an experiment", has the steps. Each must free everything when it closes, Items too.
+- `src/main.c`: the menu, and the loop that runs the chosen experiment.
 - `disc/`: files copied onto the disc.
 - `container/`: the pinned build image. `build.mk`: the build rules. `project.mk`: name and stack size.
 - `tools/emu/`: the headless emulator test.
