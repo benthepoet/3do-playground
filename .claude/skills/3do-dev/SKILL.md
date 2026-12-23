@@ -67,13 +67,15 @@ The 3DO is a 12.5 MHz ARM60 with no caches, no FPU and no divide instruction, 2 
 1. Put rules and maths in `src/core/`, with no 3DO includes, and test them on the PC (`make test`). Put hardware code in `src/platform/`.
 2. Add or update a scenario in `tests/scenarios/` for what the player sees, run `make smoke`, and **look at the pictures** in `build/smoke/`. Only then run `make approve`: approving a wrong picture makes the test pass. See [references/testing.md](references/testing.md).
 3. For anything that draws or runs each frame, measure the worst case before and after. See [references/testing.md](references/testing.md).
-4. Opera is not the console. It is close for CPU time, but it undercharges for blending and palette loads, and accepts builds that real hardware rejects. Say which one a result came from.
+4. Opera is not the console. It is close for CPU time, but it undercharges for blending and palette loads, and probably for each cel in a list, and accepts builds that real hardware rejects. Say which one a result came from.
 
 ## Where this comes from
 
 - **[N]** the 3do-devkit's [development notes](https://github.com/trapexit/3do-devkit/tree/master/docs/devnotes), collected from the homebrew community. In the container: `$TDO_DEVKIT_PATH/docs/devnotes/README.md`. **Read them in full once**, and check them again when the devkit's commit is updated.
 - **[S]** the 3DO SDK manuals, in `$TDO_DEVKIT_PATH/docs/3dosdk`, and online at https://3dodev.com/documentation.
 - **[P]** the source of Portfolio itself, at https://github.com/trapexit/portfolio_os. It settles what the manuals leave vague.
-- **[M]** measured: in an earlier project (a Micropolis port), on an FZ-1 unless it says Opera, and in `3d.md` with a benchmark in Opera. Real numbers, but from few programs and one console: measure your own.
+- **[H]** hardware documents: 3DO's own Opera specification (August 1993, a draft with gaps) and the ARM60 data sheet, plus ARM's application note on efficient C. In [3do-docs](https://github.com/trapexit/3do-docs), under `hardware/` and `software/arm/`.
+- **[T]** talks that 3DO's engineers gave to developers in 1993 and 1994. Same repository, under `presentations/`: slides only, as pictures, so a figure there has no more context than it has here.
+- **[M]** measured: in an earlier project (a Micropolis port), on an FZ-1 unless it says Opera, and elsewhere with small benchmarks in Opera. Real numbers, but from few programs and one console: measure your own.
 
-When they disagree, trust a measurement on hardware, then [N] and [P], then [S]. When you learn something new on hardware, add it to the reference file with its source, in its own pull request.
+When they disagree, trust a measurement on hardware, then [N] and [P], then [H], [S] and [T]. When you learn something new on hardware, add it to the reference file with its source, in its own pull request.

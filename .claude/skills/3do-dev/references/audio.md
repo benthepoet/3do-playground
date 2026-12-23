@@ -1,6 +1,6 @@
 # Audio
 
-Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
+Sources: [N] devkit notes, [S] SDK manuals, [T] 3DO's talks, [M] measured. See SKILL.md.
 
 - Sound is made by a DSP that you program by loading ready-made **instruments** (`.dsp` files, on the disc in `System/Audio/dsp`) and connecting them. There's currently no tool for writing new DSP programs. [N]
 - Output is 44,100 Hz, 16-bit stereo. [S]
@@ -28,10 +28,15 @@ Sources: [N] devkit notes, [S] SDK manuals, [M] measured. See SKILL.md.
 
 Variable-rate instruments cost more of the DSP. Use them only when pitch must change.
 
+The DSP has 512 words of code, 256 variables and 13 input channels for samples, shared by everything that is playing. [T]
+
+**Effects without samples.** Instruments such as `rednoise.dsp`, `filterednoise.dsp` and `sawenvsvfenv.dsp` make sound without a sample. They save RAM and never audibly loop, but take more of the DSP, which usually runs out first. `triangle_lfo.dsp` and `svfilter.dsp` shape other sounds. Low noise suits engines, wind and rockets; a slow oscillator on a filter's frequency gives helicopters. [T]
+
 ## Practice
 
 - Order: `OpenAudioFolio`, load a mixer, load instruments, load samples, attach, connect to the mixer, start the mixer, start notes.
 - **Keep the sum of all mixer gains within range.** Mixers add up and clip at 0x7FFF, which sounds terrible. With N voices, start each at 1/N. [S]
+- **Clicks come from sudden changes in volume.** Ramp it with `envelope.dsp` instead of setting it. [T]
 - Load every voice at start-up and reuse them. Decide what happens when all are busy; stopping the oldest works well. DSP resources run out before memory does, so check each load for errors.
 - Load effects into RAM. Don't touch the disc for them in play.
 - Stream long music (`soundspooler.h`, `soundfile.h`), and don't read other files while it plays.
