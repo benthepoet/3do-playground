@@ -1,6 +1,6 @@
 # Low down in the far right corner, against a crate, turned by exact steps.
-# Part of its near face reaches past the eye. The top left of the picture is
-# drawn from single pixels of the crate's, by cels that held pictures before.
+# Part of its near face reaches past the eye. The nearest part is
+# drawn in blocks of one colour, by cels that held pictures before.
 press 600:5:down
 press 620:5:down
 press 700:5:a

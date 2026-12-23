@@ -19,12 +19,13 @@
 
 /* A face is split until it hardly bends, is small on the screen, or shows
  * SMALLEST pixels of its picture each way. One that reaches past the near
- * plane or the guard is split further, down to single pixels if it must be:
- * those have one colour, so they can be cut. A piece narrower than NARROWEST
- * can't be drawn as a picture, because its row wouldn't start on a word. */
+ * plane or the guard is split further, down to SMALLEST_CUT. What still does
+ * is drawn in one colour, which can be cut: that of the same place in a
+ * smaller size of the picture. */
 #define STEEP_PIXELS 64
 #define SMALLEST     8
-#define NARROWEST    4
+#define SMALLEST_CUT 4
+#define CUT_LEVEL    2 /* the size with one pixel for SMALLEST_CUT */
 
 static CCB *cels;
 static u32 *cel_pixels; /* PIXEL_WORDS for each cel */
@@ -435,49 +436,6 @@ static int log2_side(int side) /* a power of 2 */
     return n;
 }
 
-/* Neighbours with other sizes or slopes step along their shared edge
- * differently, which leaves pinholes. So each piece reaches further at its
- * right and lower edges, under or over the next one: a pixel for the steps,
- * and one for a neighbour that is split where this one isn't. Corners run
- * clockwise, so those are the edges that go mostly down or to the left. */
-#define OVERLAP 2
-
-static void widen(int *x, int *y)
-{
-    int right[4];
-    int lower[4];
-    int slant[4];
-    int i;
-    int j;
-    int before;
-    int dx;
-    int dy;
-
-    for (i = 0; i < 4; i++) {
-        j = (i + 1) & 3;
-        dx = x[j] - x[i];
-        dy = y[j] - y[i];
-        right[i] = dy > 0 && dy >= dx && dy >= -dx;
-        lower[i] = dx < 0 && -dx >= dy && -dx >= -dy;
-        /* Below, moving a corner both ways would bring such an edge back
-         * towards where it was. */
-        slant[i] = right[i] ? 2 * dx > dy : 2 * dy < dx;
-    }
-    for (i = 0; i < 4; i++) {
-        before = (i + 3) & 3;
-        if (right[i] || right[before])
-            x[i] += OVERLAP;
-        if (lower[i] || lower[before])
-            y[i] += OVERLAP;
-        if (right[before] && lower[i]) {
-            if (slant[i])
-                x[i]--;
-            if (slant[before])
-                y[i]--;
-        }
-    }
-}
-
 /* A piece of the picture that starts at column u and row v of its largest
  * size, and is w by h pixels there. */
 static void add_picture(int *x, int *y, int u, int v, int w, int h)
@@ -490,8 +448,6 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
     int wide;
     int high;
 
-    if (view_area2(x, y) <= 0) /* widen could turn a thin one round */
-        return;
     /* The smallest picture that isn't stretched much. */
     wide = spread(x[0], x[1], x[2], x[3]);
     high = spread(y[0], y[1], y[2], y[3]);
@@ -503,7 +459,8 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
         u >>= 1;
         v >>= 1;
     }
-    widen(x, y);
+    if (!view_widen(x, y))
+        return;
     cel = place_cel(x, y, log2_side(w), log2_side(h));
     if (cel == NULL)
         return;
@@ -622,14 +579,10 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         if (split_steep && is_large(x, y))
             way = steep_way(a->p.z, b->p.z, c->p.z, d->p.z);
     } else {
-        smallest = 1;
+        smallest = SMALLEST_CUT;
         way = steep_way(a->p.z, b->p.z, c->p.z, d->p.z);
         if (way == 0 || (way == SPLIT_U ? w : h) == smallest)
             way = w > h ? SPLIT_U : SPLIT_V;
-    }
-    if (w < NARROWEST) { /* on down to single pixels */
-        smallest = 1;
-        way = w > h ? SPLIT_U : SPLIT_V;
     }
     if (way == SPLIT_U && w > smallest) {
         w >>= 1;
@@ -647,11 +600,10 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         add_piece(&m, &n, c, d, u, v + h, w, h);
         return;
     }
-    if (good && w >= NARROWEST) {
+    if (good) {
         add_picture(x, y, u, v, w, h);
         return;
     }
-    /* A single pixel. */
     memcpy(&in[0], &a->p, sizeof(ViewPoint));
     memcpy(&in[1], &b->p, sizeof(ViewPoint));
     memcpy(&in[2], &c->p, sizeof(ViewPoint));
@@ -659,7 +611,8 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
     cel_unpainted = cel_count;
     add_cut_face(in);
     if (cel_count > cel_unpainted) {
-        i = texture_pixel(face_texture, 0, u, v);
+        i = texture_pixel(face_texture, CUT_LEVEL, u >> CUT_LEVEL,
+                          v >> CUT_LEVEL);
         render_paint(shade_colour(face_texture->colours[i],
                                   face_shade * (FIX_ONE / 8)));
     }
@@ -707,6 +660,9 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
         c[i].good = good[v];
         c[i].outside = outside[v];
     }
+    /* Before the many pieces that a face past the eye may take. */
+    if (view_faces_away(&c[0].p, &c[1].p, &c[3].p))
+        return;
     add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 }
 

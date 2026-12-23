@@ -123,6 +123,30 @@ int view_clip(ViewPoint *out, const ViewPoint *in)
     return count;
 }
 
+int view_faces_away(const ViewPoint *a, const ViewPoint *b,
+                    const ViewPoint *d)
+{
+    /* The edges in 1/256 units, so 13 bits, and their cross product, which
+     * points out of the face, with 12 bits dropped: 15 bits at most. */
+    int bx = (b->x - a->x) >> 8;
+    int by = (b->y - a->y) >> 8;
+    int bz = (b->z - a->z) >> 8;
+    int dx = (d->x - a->x) >> 8;
+    int dy = (d->y - a->y) >> 8;
+    int dz = (d->z - a->z) >> 8;
+    int nx = (by * dz - bz * dy) >> 12;
+    int ny = (bz * dx - bx * dz) >> 12;
+    int nz = (bx * dy - by * dx) >> 12;
+    int ax = a->x >> 9;
+    int ay = a->y >> 9;
+    int az = a->z >> 9;
+    int size = (ax < 0 ? -ax : ax) + (ay < 0 ? -ay : ay)
+               + (az < 0 ? -az : az);
+
+    /* Each part of the product may be off by 2, from the dropped bits. */
+    return nx * ax + ny * ay + nz * az > 2 * size;
+}
+
 void view_project(int *sx, int *sy, const ViewPoint *p)
 {
     /* VIEW_DIST / z with 12 bits after the point, as 32 bits have no room
@@ -138,4 +162,45 @@ void view_project(int *sx, int *sy, const ViewPoint *p)
 int view_area2(const int *x, const int *y)
 {
     return (x[2] - x[0]) * (y[3] - y[1]) - (x[3] - x[1]) * (y[2] - y[0]);
+}
+
+#define OVERLAP 2
+
+int view_widen(int *x, int *y)
+{
+    int right[4];
+    int lower[4];
+    int slant[4];
+    int i;
+    int j;
+    int before;
+    int dx;
+    int dy;
+
+    if (view_area2(x, y) <= 0) /* widening could turn a thin one round */
+        return 0;
+    for (i = 0; i < 4; i++) {
+        j = (i + 1) & 3;
+        dx = x[j] - x[i];
+        dy = y[j] - y[i];
+        right[i] = dy > 0 && dy >= dx && dy >= -dx;
+        lower[i] = dx < 0 && -dx >= dy && -dx >= -dy;
+        /* Below, moving a corner both ways would bring such an edge back
+         * towards where it was. */
+        slant[i] = right[i] ? 2 * dx > dy : 2 * dy < dx;
+    }
+    for (i = 0; i < 4; i++) {
+        before = (i + 3) & 3;
+        if (right[i] || right[before])
+            x[i] += OVERLAP;
+        if (lower[i] || lower[before])
+            y[i] += OVERLAP;
+        if (right[before] && lower[i]) {
+            if (slant[i])
+                x[i]--;
+            if (slant[before])
+                y[i]--;
+        }
+    }
+    return 1;
 }

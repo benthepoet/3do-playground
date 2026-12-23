@@ -39,6 +39,13 @@ int view_outside(int x, int y, int z);
  * at least 3. Two faces that share an edge get the same cut points. */
 int view_clip(ViewPoint *out, const ViewPoint *in);
 
+/* True only if a flat face is turned away from the eye, even when part of it
+ * is behind the eye. a, b and d are its first, second and last corners. A
+ * face that is nearly edge-on may get 0 either way. Edges are under 32 units
+ * long, and corners within 120 of the eye. */
+int view_faces_away(const ViewPoint *a, const ViewPoint *b,
+                    const ViewPoint *d);
+
 /* The pixel for a point inside those planes, rounded as the matrix call's
  * results are. */
 void view_project(int *sx, int *sy, const ViewPoint *p);
@@ -46,5 +53,13 @@ void view_project(int *sx, int *sy, const ViewPoint *p);
 /* For corners in pixels, in order, 3 or 4 of them (repeat the last for 3):
  * positive when they run clockwise on the screen, 0 when edge-on. */
 int view_area2(const int *x, const int *y);
+
+/* For a face with a picture, corners in pixels. Neighbours with other sizes or
+ * slopes step along their shared edge differently, which leaves pinholes. So
+ * this moves the right and lower edges out, under or over the next face: a
+ * pixel for the steps, and one for a neighbour that is split where this one
+ * isn't. Corners run clockwise, so those are the edges that go mostly down or
+ * to the left. Returns 0, and moves nothing, if the face is turned away. */
+int view_widen(int *x, int *y);
 
 #endif

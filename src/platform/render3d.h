@@ -45,7 +45,7 @@ void render_paint(unsigned int rgb15);
  * from shade_eighths. The texture must be in memory for cels, and stay there
  * until render_end. The engine can't correct perspective or cut a picture, so
  * a near face is split into smaller ones, and where it reaches past the eye,
- * down to the picture's single pixels. */
+ * as far as blocks of 4 by 4 pixels, drawn in one colour. */
 void render_textured(const unsigned char corners[4], const Texture *texture,
                      int shade);
 

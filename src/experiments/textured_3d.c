@@ -49,7 +49,7 @@ static const Crate crates[] = {
     { { FIX(-9), FIX(2), FIX(-6) }, 200 },
     { { FIX(8), FIX(2), FIX(-2) }, 3700 },
     { { FIX(-3), FIX(2), FIX(9) }, 500 },
-    { { FIX(27), FIX(2), FIX(27) }, 160 }, /* where the camera stops */
+    { { FIX(28), FIX(2), FIX(27) }, 160 }, /* where the camera stops */
     { { FIX(-18), FIX(2), FIX(17) }, 850 },
     { { FIX(3), FIX(2), FIX(24) }, 300 }
 };
