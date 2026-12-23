@@ -61,6 +61,7 @@ static Camera camera;
 static Ticks ticks;
 static int turned; /* ticks that the shapes have spun for */
 static int spinning;
+static int spin_from; /* turned, when the spin started */
 static int was_dropped;
 
 static int show_time;
@@ -202,7 +203,13 @@ static Err flat_frame(const Pad *pad)
         kprintf(LOG "turned %d\n", turned & ANGLE_MASK);
     } else if (pad->pressed & PAD_P) {
         spinning = !spinning;
-        kprintf(LOG "spin %d\n", spinning);
+        if (spinning) {
+            spin_from = turned;
+            kprintf(LOG "spin\n");
+        } else { /* yes or no: the angle depends on the timing */
+            kprintf(LOG "stop, turned %s\n",
+                    turned != spin_from ? "yes" : "no");
+        }
         kprintf(LOG "camera %d %d %d\n", camera.pos[0] >> 16,
                 camera.pos[1] >> 16, camera.pos[2] >> 16);
     }

@@ -31,12 +31,12 @@ press 1450:5:p
 expect game: menu
 expect game: open Flat-shaded 3D
 expect game: turned 32
-expect game: spin 1
+expect game: spin
 expect game: camera 0 8 -26
-expect game: spin 0
+expect game: stop, turned yes
 expect game: camera 0 8 -26
 expect game: closed Flat-shaded 3D, lost 0 bytes
 expect game: menu
 expect game: open Flat-shaded 3D
-expect game: spin 1
+expect game: spin
 expect game: camera 0 8 -26

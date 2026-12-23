@@ -16,5 +16,5 @@ press 1850:5:p
 
 expect game: menu
 expect game: open Flat-shaded 3D
-expect game: spin 1
+expect game: spin
 expect game: camera -40 2 -40
