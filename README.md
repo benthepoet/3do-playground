@@ -1,6 +1,6 @@
-# 3DO project starter
+# 3DO playground
 
-A starting point for 3DO games written with AI agents. It gives you:
+Experiments with 2D and 3D game mechanics for the 3DO, on one disc. It's built on [3do-project-starter](https://github.com/benthepoet/3do-project-starter), which provides:
 
 - a small working program: a square you move with the D-pad,
 - a **Docker build** with [trapexit's 3do-devkit](https://github.com/trapexit/3do-devkit) and everything else pinned,
@@ -14,25 +14,11 @@ You need Docker, `git`, `make` and, for pull requests, the [GitHub CLI](https://
 
 ```sh
 scripts/setup    # git hooks, and the container image (several minutes, once)
-make             # tests, then build/release/3do-starter.iso
+make             # tests, then build/release/3do-playground.iso
 make check       # everything CI runs
 ```
 
 Then open `build/smoke/move-right.moved.png` to see the game running.
-
-## Starting your own project
-
-1. This repo is a GitHub template. On its page, press **Use this template** and create your repo. The steps below call it `my-game`; use your own name in its place.
-2. If your `gh` login uses a fine-grained token, give it access to the new repo: write for Contents, Pull requests and Workflows, and read for Actions.
-3. Clone the repo and run `scripts/setup` in it. A clone doesn't turn the git hooks on, so do this in every fresh clone.
-4. `main` already has its first commit, so everything you change goes through a pull request, even the first change:
-   ```sh
-   scripts/worktree new chore/name-project
-   cd ../my-game-chore-name-project
-   ```
-   Set `NAME` in `project.mk`, then commit, push and open the pull request, as in [Workflow](#workflow).
-5. Once CI has run on that pull request, add a ruleset for `main` on GitHub: require a pull request and the `check` job, and block force pushes. The template doesn't bring one with it. The local hooks are only a reminder; the ruleset is the real protection. On GitHub Free, rulesets work only in public repos. A private repo needs a paid plan, or else only the hooks guard `main`.
-6. Replace the example in `src/`, and `tests/`, including `tests/scenarios/`, with your game. Choose your game's licence: see [Licences](#licences).
 
 ## Layout
 
@@ -110,7 +96,7 @@ Each task gets one branch, one worktree and one pull request. Several agents can
 
 ```sh
 scripts/worktree new feat/title-screen
-cd ../3do-project-starter-feat-title-screen
+cd ../3do-playground-feat-title-screen
 # work, commit, and check
 make check
 git push -u origin feat/title-screen
