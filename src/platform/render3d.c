@@ -19,10 +19,12 @@
 
 /* A face is split until it hardly bends, is small on the screen, or shows
  * SMALLEST pixels of its picture each way. One that reaches past the near
- * plane or the guard is split further. */
+ * plane or the guard is split further, down to single pixels if it must be:
+ * those have one colour, so they can be cut. A piece narrower than NARROWEST
+ * can't be drawn as a picture, because its row wouldn't start on a word. */
 #define STEEP_PIXELS 64
 #define SMALLEST     8
-#define SMALLEST_CUT 4
+#define NARROWEST    4
 
 static CCB *cels;
 static u32 *cel_pixels; /* PIXEL_WORDS for each cel */
@@ -267,14 +269,12 @@ void render_points(const int (*points)[3], int count, const int pos[3],
 }
 
 /* The next cel, stretched over corners in pixels, each within the guard. Its
- * picture is 1 << across pixels wide and 1 << down high. NULL if the face can't be seen, or
- * there is no cel left. */
+ * picture is 1 << across pixels wide and 1 << down high. NULL if there is
+ * no cel left. The caller has dropped back faces. */
 static CCB *place_cel(const int *x, const int *y, int across, int down)
 {
     CCB *cel;
 
-    if (view_area2(x, y) <= 0)
-        return NULL;
     if (cel_count == cel_max) {
         cel_dropped++;
         return NULL;
@@ -300,9 +300,12 @@ static CCB *place_cel(const int *x, const int *y, int across, int down)
 static void add_quad(const int *x, const int *y)
 {
     u32 *pixels = &cel_pixels[cel_count * PIXEL_WORDS];
-    CCB *cel = place_cel(x, y, 0, 0);
+    CCB *cel;
 
-    /* The cel may have held a picture in an earlier frame. */
+    if (view_area2(x, y) <= 0)
+        return;
+    cel = place_cel(x, y, 0, 0);
+    /* It may have held a picture in an earlier frame. */
     if (cel == NULL || cel->ccb_SourcePtr == (CelData *)pixels)
         return;
     cel->ccb_SourcePtr = (CelData *)pixels;
@@ -421,9 +424,15 @@ static int is_large(const int *x, const int *y)
            || spread(y[0], y[1], y[2], y[3]) > STEEP_PIXELS;
 }
 
-static int log2_side(int side) /* 4, 8, 16 or 32 */
+static int log2_side(int side) /* a power of 2 */
 {
-    return side == 32 ? 5 : side == 16 ? 4 : side == 8 ? 3 : 2;
+    int n = 0;
+
+    while (side > 1) {
+        side >>= 1;
+        n++;
+    }
+    return n;
 }
 
 /* Neighbours with other sizes or slopes step along their shared edge
@@ -481,6 +490,8 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
     int wide;
     int high;
 
+    if (view_area2(x, y) <= 0) /* widen could turn a thin one round */
+        return;
     /* The smallest picture that isn't stretched much. */
     wide = spread(x[0], x[1], x[2], x[3]);
     high = spread(y[0], y[1], y[2], y[3]);
@@ -594,6 +605,7 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
     int good;
     int way = 0;
     int smallest = SMALLEST;
+    int i;
 
     if (a->outside & b->outside & c->outside & d->outside)
         return;
@@ -610,10 +622,14 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         if (split_steep && is_large(x, y))
             way = steep_way(a->p.z, b->p.z, c->p.z, d->p.z);
     } else {
-        smallest = SMALLEST_CUT;
+        smallest = 1;
         way = steep_way(a->p.z, b->p.z, c->p.z, d->p.z);
         if (way == 0 || (way == SPLIT_U ? w : h) == smallest)
             way = w > h ? SPLIT_U : SPLIT_V;
+    }
+    if (w < NARROWEST) { /* on down to single pixels */
+        smallest = 1;
+        way = w > h ? SPLIT_U : SPLIT_V;
     }
     if (way == SPLIT_U && w > smallest) {
         w >>= 1;
@@ -631,18 +647,22 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         add_piece(&m, &n, c, d, u, v + h, w, h);
         return;
     }
-    if (good) {
+    if (good && w >= NARROWEST) {
         add_picture(x, y, u, v, w, h);
         return;
     }
+    /* A single pixel. */
     memcpy(&in[0], &a->p, sizeof(ViewPoint));
     memcpy(&in[1], &b->p, sizeof(ViewPoint));
     memcpy(&in[2], &c->p, sizeof(ViewPoint));
     memcpy(&in[3], &d->p, sizeof(ViewPoint));
     cel_unpainted = cel_count;
     add_cut_face(in);
-    render_paint(shade_colour(face_texture->average,
-                              face_shade * (FIX_ONE / 8)));
+    if (cel_count > cel_unpainted) {
+        i = texture_pixel(face_texture, 0, u, v);
+        render_paint(shade_colour(face_texture->colours[i],
+                                  face_shade * (FIX_ONE / 8)));
+    }
 }
 
 void render_textured(const unsigned char corners[4], const Texture *texture,

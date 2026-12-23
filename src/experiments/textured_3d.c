@@ -34,8 +34,8 @@
 
 #define CUBE_FACES 6
 
-/* The eye keeps this far from the floor and the walls. Nearer, the smallest
- * pieces in view would reach past the eye, and lose their picture. */
+/* The eye keeps this far from the floor and the walls. Nearer, many more
+ * pieces would reach past the eye, and those take the most cels. */
 #define CLEAR FIX(3)
 #define REACH (HALF - CLEAR)
 
@@ -49,7 +49,7 @@ static const Crate crates[] = {
     { { FIX(-9), FIX(2), FIX(-6) }, 200 },
     { { FIX(8), FIX(2), FIX(-2) }, 3700 },
     { { FIX(-3), FIX(2), FIX(9) }, 500 },
-    { { FIX(15), FIX(2), FIX(14) }, 0 },
+    { { FIX(27), FIX(2), FIX(27) }, 160 }, /* where the camera stops */
     { { FIX(-18), FIX(2), FIX(17) }, 850 },
     { { FIX(3), FIX(2), FIX(24) }, 300 }
 };

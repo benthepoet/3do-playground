@@ -91,7 +91,7 @@ static void start(Texture *t)
         t->words[i] = 0;
 }
 
-/* The smaller sizes, the moved copy and the average, from the full size. */
+/* The smaller sizes and the moved copy, from the full size. */
 static void finish(Texture *t)
 {
     int level;
@@ -123,15 +123,6 @@ static void finish(Texture *t)
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 4; x < TEXTURE_SIZE; x++)
             put(t, TEXTURE_MOVED, x - 4, y, texture_pixel(t, 0, x, y));
-    r = g = b = 32;
-    for (y = 0; y < 8; y++)
-        for (x = 0; x < 8; x++) {
-            c = t->colours[texture_pixel(t, 2, x, y)];
-            r += c >> 10 & 31;
-            g += c >> 5 & 31;
-            b += c & 31;
-        }
-    t->average = RGB15(r >> 6, g >> 6, b >> 6);
 }
 
 /* Four courses, each 8 high, with every other one half a brick along. */

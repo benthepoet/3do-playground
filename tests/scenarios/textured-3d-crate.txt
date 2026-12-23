@@ -1,0 +1,39 @@
+# Low down in the far right corner, against a crate, turned by exact steps.
+# Part of its near face reaches past the eye. The top left of the picture is
+# drawn from single pixels of the crate's, by cels that held pictures before.
+press 600:5:down
+press 620:5:down
+press 700:5:a
+press 800:5:x
+press 850:80:b
+press 1000:330:up,r
+press 1350:320:c
+press 1360:5:p
+press 1385:5:p
+press 1410:5:p
+press 1435:5:p
+press 1460:5:p
+press 1485:5:p
+press 1510:5:p
+press 1535:5:p
+press 1560:5:p
+press 1585:5:p
+press 1610:5:p
+shot 1650 near
+press 1700:5:p
+
+expect game: menu
+expect game: open Textured 3D
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048
+expect game: yaw 2304
+expect game: yaw 2560
+expect game: yaw 2816
+expect game: splitting 0
+expect game: camera 30 3 30

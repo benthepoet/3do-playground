@@ -68,7 +68,7 @@ New `.c` files in `src/` or one directory below it are picked up by themselves.
 | P | Turn the splitting off and on, to see the difference |
 | C with P | Turn the camera a sixteenth of a circle |
 
-You can fly through a crate. From inside, or very close, parts of it are one plain colour.
+You can fly through a crate, and see out from inside.
 
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 

@@ -44,8 +44,8 @@ void render_paint(unsigned int rgb15);
 /* Add a face with a picture, whose top left is at the first corner. shade is
  * from shade_eighths. The texture must be in memory for cels, and stay there
  * until render_end. The engine can't correct perspective or cut a picture, so
- * a near face is split into smaller ones. A piece of an eighth each way that
- * would still need a cut is drawn in the picture's average colour. */
+ * a near face is split into smaller ones, and where it reaches past the eye,
+ * down to the picture's single pixels. */
 void render_textured(const unsigned char corners[4], const Texture *texture,
                      int shade);
 

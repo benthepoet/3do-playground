@@ -16,7 +16,6 @@ static void check_texture(void (*make)(Texture *))
         CHECK_EQ(t.colours[i] != 0, 1);
         CHECK_EQ(t.colours[i] >> 15, 0);
     }
-    CHECK_EQ(t.average != 0 && t.average < 32768, 1);
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 0; x < TEXTURE_SIZE; x++)
             seen |= 1 << texture_pixel(&t, 0, x, y);

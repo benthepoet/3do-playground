@@ -19,7 +19,6 @@
 typedef struct Texture {
     unsigned int words[TEXTURE_WORDS];
     unsigned short colours[16]; /* RGB15, never 0 */
-    unsigned int average;       /* RGB15 */
 } Texture;
 
 /* Where the pixels of a size, or of TEXTURE_MOVED, start in words, and the

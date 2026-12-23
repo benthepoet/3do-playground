@@ -126,7 +126,8 @@ int view_clip(ViewPoint *out, const ViewPoint *in)
 void view_project(int *sx, int *sy, const ViewPoint *p)
 {
     /* VIEW_DIST / z with 12 bits after the point, as 32 bits have no room
-     * for more. z is at least 1, so it's within 1 part in 4096. */
+     * for more. The step is 1 part in k, so x and y are within a pixel while
+     * z is under 128, and the largest world here is smaller. */
     unsigned int k = ((unsigned int)VIEW_DIST << 24)
                      / ((unsigned int)p->z >> 4);
 
