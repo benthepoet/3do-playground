@@ -143,7 +143,9 @@ int view_faces_away(const ViewPoint *a, const ViewPoint *b,
     int size = (ax < 0 ? -ax : ax) + (ay < 0 ? -ay : ay)
                + (az < 0 ? -az : az);
 
-    /* Each part of the product may be off by 2, from the dropped bits. */
+    /* The dropped bits put each part of the product off by a little, more for
+     * longer edges. So a face within about 0.01 units of edge-on may be
+     * dropped, which doesn't show. */
     return nx * ax + ny * ay + nz * az > 2 * size;
 }
 
