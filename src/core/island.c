@@ -212,13 +212,15 @@ void strips_order(int *order, int count, int lo, int size, int eye)
         order[n++] = i;
 }
 
+/* At most 200 units down at 1 away, which is 40,000 pixels. */
+#define SEA_ROW_BELOW 65536
+
 int sea_row(int axes[3][3], int height, int distance)
 {
     int down;  /* the sine of the angle that the eye looks up by */
     int level; /* its cosine */
     int y;
     int z;
-    int row;
 
     down = axes[2][1];
     level = axes[1][1];
@@ -228,10 +230,9 @@ int sea_row(int axes[3][3], int height, int distance)
     } else {
         y = -fix_mul(distance, down) - fix_mul(height, level);
         z = fix_mul(distance, level) - fix_mul(height, down);
-        if (z < VIEW_NEAR) /* looking up, it is below the screen */
-            return SCREEN_H;
+        if (z < VIEW_NEAR) /* looking up, it is below any other row */
+            return SEA_ROW_BELOW;
     }
     /* Shifted, so that 200 times 200 units fits. */
-    row = SCREEN_H / 2 - (y >> 6) * VIEW_DIST / (z >> 6);
-    return row < 0 ? 0 : row > SCREEN_H ? SCREEN_H : row;
+    return SCREEN_H / 2 - (y >> 6) * VIEW_DIST / (z >> 6);
 }

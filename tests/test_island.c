@@ -128,14 +128,16 @@ static void test_sea_row(void)
     CHECK_NEAR(sea_row(axes, FIX(10), FIX(40)), SCREEN_H / 2 + 50, 1);
     /* 45 degrees down: straight ahead is as far as it is high. */
     rotate_axes(axes, 0, -ANGLE_FULL / 8);
-    CHECK_EQ(sea_row(axes, FIX(10), 0), 0);
+    CHECK_NEAR(sea_row(axes, FIX(10), 0), SCREEN_H / 2 - 200, 1);
     CHECK_NEAR(sea_row(axes, FIX(10), FIX(10)), SCREEN_H / 2, 1);
     /* Up: the horizon sinks, by 200 * tan(16.9 degrees). */
     rotate_axes(axes, 0, 192);
     CHECK_NEAR(sea_row(axes, FIX(10), 0), SCREEN_H / 2 + 61, 1);
     rotate_axes(axes, 0, CAMERA_PITCH);
-    CHECK_EQ(sea_row(axes, FIX(10), 0), SCREEN_H);
-    CHECK_EQ(sea_row(axes, CAMERA_HIGH, FIX(18)), SCREEN_H);
+    /* Not held at the edge, or the haze above it would stay in sight. By
+     * 200 * tan(59.8 degrees). */
+    CHECK_NEAR(sea_row(axes, FIX(10), 0), SCREEN_H / 2 + 343, 2);
+    CHECK_EQ(sea_row(axes, CAMERA_HIGH, FIX(18)) > SCREEN_H, 1);
     /* Whatever the pitch, nearer is never higher on the screen. */
     for (pitch = -CAMERA_PITCH; pitch <= CAMERA_PITCH; pitch += 8) {
         rotate_axes(axes, 0, pitch);

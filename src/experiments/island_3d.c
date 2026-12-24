@@ -135,9 +135,12 @@ static void make_block(Block *b, int first_row, int first_col)
             if (island.kind[first_row + i][first_col + j] != ISLAND_DEEP)
                 shows = 1;
             b->trees[i][j] = 0;
-            /* Any more than fit are left out. */
-            if (island.tree[first_row + i][first_col + j]
-                && n + TREE_POINTS <= RENDER_MAX_POINTS) {
+            if (!island.tree[first_row + i][first_col + j])
+                continue;
+            if (n + TREE_POINTS > RENDER_MAX_POINTS) {
+                /* Scenarios fail on a line that they don't expect. */
+                kprintf(LOG "no room for a tree\n");
+            } else {
                 place_tree(b->points, n, first_row + i, first_col + j);
                 b->trees[i][j] = (unsigned char)n;
                 n += TREE_POINTS;
@@ -294,8 +297,8 @@ static void draw_tree(int n)
 
     for (i = 0; i < 4; i++) {
         c[0] = (unsigned char)n;
-        c[1] = (unsigned char)(n + 1 + (i + 1) % 4);
-        c[2] = c[3] = (unsigned char)(n + 1 + i);
+        c[1] = (unsigned char)(n + 1 + i);
+        c[2] = c[3] = (unsigned char)(n + 1 + (i + 1) % 4);
         if (render_face(c)) /* the far, right, near and left side */
             render_paint(i >= 2 ? TREE_LIT : TREE_DIM);
     }

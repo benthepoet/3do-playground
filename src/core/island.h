@@ -38,7 +38,8 @@ void strips_order(int *order, int count, int lo, int size, int eye);
 
 /* The screen row at which a level sea lies distance away, straight ahead of
  * an eye that is height above it. 16.16. A distance of 0 means the horizon.
- * axes comes from rotate_axes. Returns 0 to SCREEN_H. */
+ * axes comes from rotate_axes. The row may be far above or below the screen,
+ * so that what is drawn beside it leaves the screen with it. */
 int sea_row(int axes[3][3], int height, int distance);
 
 #endif

@@ -26,7 +26,10 @@ press 1805:5:p
 press 1830:5:p
 press 1855:5:p
 shot 1900 behind
-press 1940:5:p
+# As far up as it goes there is only sky.
+press 1920:120:c,up
+shot 2060 up
+press 2080:5:p
 
 expect game: menu
 expect game: open 3D island
