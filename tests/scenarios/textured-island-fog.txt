@@ -12,6 +12,7 @@ press 840:5:p
 press 860:60:l,r
 press 880:5:p
 shot 960 start
+shot 961 start-next
 press 980:120:a
 shot 1140 high
 press 1160:60:c
@@ -22,7 +23,8 @@ press 1450:60:l,r
 press 1470:5:p
 shot 1550 clear
 # With the waves and ripples moving in it, then back in the menu with it on: no
-# memory is missing, and it doesn't last.
+# memory is missing, and it doesn't last. The ripples aren't in a picture, as
+# that would depend on how long each frame takes.
 press 1570:60:l,r
 press 1590:5:p
 press 1650:5:p

@@ -67,10 +67,12 @@ void texture_waters(Texture waters[TEXTURE_WATERS]);
 void texture_ripple(Texture *t, int phase);
 
 /* The palettes that texture_ripple makes, and which one it makes for a phase.
- * The phase for one is any that gives its number. */
+ * TEXTURE_RIPPLE_PHASE gives the first phase for a number, so it rounds up. */
 #define TEXTURE_RIPPLES 10
 #define TEXTURE_RIPPLE(phase) \
     (((phase) & ANGLE_MASK) * TEXTURE_RIPPLES / ANGLE_FULL)
+#define TEXTURE_RIPPLE_PHASE(ripple) \
+    (((ripple) * ANGLE_FULL + TEXTURE_RIPPLES - 1) / TEXTURE_RIPPLES)
 
 /* The average colour, RGB15, for a face drawn without the picture. behind is
  * the colour that shows where the picture is see-through. */

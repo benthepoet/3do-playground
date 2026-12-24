@@ -235,10 +235,7 @@ static void make_faded(void)
         fade(faded->ground[i], &pictures[i]);
     fade(faded->tree, &pictures[PICTURE_TREE]);
     for (i = 0; i < TEXTURE_RIPPLES; i++) {
-        /* Rounded up, to be sure of this one. */
-        texture_ripple(&pictures[ISLAND_WATER],
-                       (i * ANGLE_FULL + TEXTURE_RIPPLES - 1)
-                           / TEXTURE_RIPPLES);
+        texture_ripple(&pictures[ISLAND_WATER], TEXTURE_RIPPLE_PHASE(i));
         fade(faded->water[i], &pictures[ISLAND_WATER]);
     }
 }

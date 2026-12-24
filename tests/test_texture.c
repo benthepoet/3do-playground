@@ -214,6 +214,37 @@ static void test_ripple(void)
         CHECK_EQ(b.colours[i], waters[0].colours[i]);
 }
 
+/* Fog keeps the palettes that texture_ripple makes, by TEXTURE_RIPPLE. */
+static void test_ripple_numbers(void)
+{
+    static Texture a;
+    static Texture b;
+    int phase;
+    int ripple;
+    int differ;
+    int i;
+
+    a = b = waters[0];
+    for (phase = 0; phase < ANGLE_FULL; phase++) {
+        ripple = TEXTURE_RIPPLE(phase);
+        CHECK_EQ(ripple >= 0 && ripple < TEXTURE_RIPPLES, 1);
+        texture_ripple(&a, phase);
+        texture_ripple(&b, TEXTURE_RIPPLE_PHASE(ripple));
+        for (differ = 0, i = 0; i < 16; i++)
+            differ += a.colours[i] != b.colours[i];
+        CHECK_EQ(differ, 0);
+    }
+    for (ripple = 0; ripple < TEXTURE_RIPPLES; ripple++) {
+        CHECK_EQ(TEXTURE_RIPPLE(TEXTURE_RIPPLE_PHASE(ripple)), ripple);
+        texture_ripple(&a, TEXTURE_RIPPLE_PHASE(ripple));
+        i = (ripple + 1) % TEXTURE_RIPPLES;
+        texture_ripple(&b, TEXTURE_RIPPLE_PHASE(i));
+        for (differ = 0, i = 0; i < 16; i++)
+            differ += a.colours[i] != b.colours[i];
+        CHECK_EQ(differ > 0, 1);
+    }
+}
+
 static void test_average(void)
 {
     static Texture t;
@@ -242,6 +273,7 @@ int main(void)
     test_tree();
     test_water();
     test_ripple();
+    test_ripple_numbers();
     test_average();
     CHECK_EQ(texture_start(TEXTURE_MOVED) + 32 * texture_stride(TEXTURE_MOVED),
              TEXTURE_WORDS);
