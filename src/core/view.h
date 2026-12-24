@@ -40,6 +40,9 @@ int view_sees(int axes[3][3], const int d[3], int radius, int far);
 #define OUT_NEAR   16
 int view_outside(int x, int y, int z);
 
+/* The same, without OUT_NEAR, for a point in front of the eye at a pixel. */
+int view_pixel_outside(int x, int y);
+
 /* Cut a convex face to the near plane and the guard on each side. in has
  * 4 corners, and out has room for CLIP_MAX. Returns the corners left, 0 or
  * at least 3. Two faces that share an edge get the same cut points. */
@@ -59,6 +62,10 @@ void view_project(int *sx, int *sy, const ViewPoint *p);
 /* For corners in pixels, in order, 3 or 4 of them (repeat the last for 3):
  * positive when they run clockwise on the screen, 0 when edge-on. */
 int view_area2(const int *x, const int *y);
+
+/* 1 if a face of four corners, cut from corner 0 to 2, has neither half facing
+ * the eye. One that bends may have just one that does. */
+int view_halves_away(const int *x, const int *y);
 
 /* For a face with a picture, corners in pixels. Neighbours with other sizes or
  * slopes step along their shared edge differently, which leaves pinholes. So

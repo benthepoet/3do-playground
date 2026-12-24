@@ -249,17 +249,6 @@ static void need_turned(void)
     have_turned = 1;
 }
 
-/* The OUT_ bits of a point in front of the near plane, by its place on the
- * screen, as points_pixels finds them. */
-static int pixel_outside(const s32 *p)
-{
-    int x = SCREEN_W / 2 + (int)(p[0] >> 16);
-    int y = SCREEN_H / 2 - (int)(p[1] >> 16);
-
-    return (x < 0 ? OUT_LEFT : x >= SCREEN_W ? OUT_RIGHT : 0)
-           | (y < 0 ? OUT_TOP : y >= SCREEN_H ? OUT_BOTTOM : 0);
-}
-
 /* The matrix call checks nothing. Behind the eye its x and y mean nothing. In
  * front they can't have wrapped: that takes |x| over 163 at the near plane,
  * and points are within 120. Sets all_good and all_ahead, and returns the OUT_
@@ -291,7 +280,9 @@ static int find_pixels(int count)
         }
         good[done] = 0;
         if (projected[done][2] >= VIEW_NEAR) {
-            n = pixel_outside(projected[done]);
+            n = view_pixel_outside(
+                SCREEN_W / 2 + (int)(projected[done][0] >> 16),
+                SCREEN_H / 2 - (int)(projected[done][1] >> 16));
             outside[done] = (unsigned char)n;
             shared &= n;
         } else {
@@ -301,6 +292,37 @@ static int find_pixels(int count)
             return shared;
     }
 }
+
+#ifdef DEBUG
+#define UNSET 0xEE
+
+/* Log it if not every point has its OUT_ bits, or shared isn't what all of them
+ * have. A scenario fails on a line that it doesn't expect. */
+static void check_outside(int count, int shared)
+{
+    int all = 0xFF;
+    int i;
+    int want;
+
+    for (i = 0; i < count; i++) {
+        all &= outside[i];
+        if (projected[i][2] >= VIEW_NEAR)
+            want = view_pixel_outside(
+                SCREEN_W / 2 + (int)(projected[i][0] >> 16),
+                SCREEN_H / 2 - (int)(projected[i][1] >> 16));
+        else
+            want = view_outside((int)turned[i][0], (int)turned[i][1],
+                                (int)turned[i][2]);
+        if (outside[i] != want) {
+            kprintf(LOG "point %d is outside by %x, not %x\n", i, outside[i],
+                    want);
+            return;
+        }
+    }
+    if (all != shared)
+        kprintf(LOG "points share %x, not %x\n", shared, all);
+}
+#endif
 
 int render_points(const int (*points)[3], int count, const int pos[3],
                   int axes[3][3])
@@ -347,9 +369,17 @@ int render_points(const int (*points)[3], int count, const int pos[3],
     job.count = count;
     MulManyVec3Mat33DivZ_F16(&job);
 
+#ifdef DEBUG
+    memset(outside, UNSET, sizeof(outside));
+#endif
     shared = find_pixels(count);
-    if (all_ahead)
+    if (all_ahead) {
+#ifdef DEBUG
+        if (!all_good) /* or points_check_pixels has seen them all */
+            check_outside(count, shared);
+#endif
         return shared == 0;
+    }
     need_turned();
     for (i = 0; i < count; i++)
         if (projected[i][2] < VIEW_NEAR) {
@@ -358,6 +388,9 @@ int render_points(const int (*points)[3], int count, const int pos[3],
             outside[i] = (unsigned char)j;
             shared &= j;
         }
+#ifdef DEBUG
+    check_outside(count, shared);
+#endif
     return shared == 0;
 }
 
@@ -449,8 +482,13 @@ static void add_cut_face(const ViewPoint *in)
     }
 }
 
+/* After need_turned. */
 static void get_corner(ViewPoint *p, int v)
 {
+#ifdef DEBUG
+    if (!have_turned) /* a scenario fails on a line that it doesn't expect */
+        kprintf(LOG "point %d isn't turned\n", v);
+#endif
     p->x = (int)turned[v][0];
     p->y = (int)turned[v][1];
     p->z = (int)turned[v][2];
@@ -472,6 +510,7 @@ int render_face(const unsigned char corners[4])
     if (!all_good
         && !(good[corners[0]] && good[corners[1]] && good[corners[2]]
              && good[corners[3]])) {
+        need_turned();
         for (i = 0; i < 4; i++)
             get_corner(&in[i], corners[i]);
         add_cut_face(in);
@@ -508,14 +547,6 @@ static void add_halves(int *x, int *y)
     x[2] = x[3] = last_x;
     y[2] = y[3] = last_y;
     add_quad(x, y);
-}
-
-/* 1 if both halves of a cell are turned away, corners in pixels. */
-static __inline int halves_away(int x0, int y0, int x1, int y1, int x2, int y2,
-                                int x3, int y3)
-{
-    return (x2 - x0) * (y2 - y1) <= (x2 - x1) * (y2 - y0)
-           && (x3 - x0) * (y3 - y2) <= (x3 - x2) * (y3 - y0);
 }
 
 /* What render_face, add_quad, place_cel and render_paint do, in one place: a
@@ -563,8 +594,6 @@ void render_grid_cell(int first, int side, unsigned int rgb15)
     y0 = sy[side];
     y1 = sy[side + 1];
     if ((x2 - x0) * (y3 - y1) <= (x3 - x1) * (y2 - y0)) {
-        if (halves_away(x0, y0, x1, y1, x2, y2, x3, y3))
-            return;
         x[0] = x0;
         x[1] = x1;
         x[2] = x2;
@@ -573,6 +602,8 @@ void render_grid_cell(int first, int side, unsigned int rgb15)
         y[1] = y1;
         y[2] = y2;
         y[3] = y3;
+        if (view_halves_away(x, y))
+            return;
         cel_unpainted = cel_count;
         add_halves(x, y);
         render_paint(rgb15);
@@ -1141,7 +1172,15 @@ void render_grid_picture(int first, int side, const Texture *texture,
         high = size_of(up_y);
     if (down_x * up_y - up_x * down_y
         <= THIN_PIXELS * (wide > high ? wide : high)) {
-        if (!halves_away(x0, y0, x1, y1, x2, y2, x3, y3))
+        over_x[0] = x0; /* as good a place as any */
+        over_x[1] = x1;
+        over_x[2] = x2;
+        over_x[3] = x3;
+        over_y[0] = y0;
+        over_y[1] = y1;
+        over_y[2] = y2;
+        over_y[3] = y3;
+        if (!view_halves_away(over_x, over_y))
             add_plain(first, side, rgb15);
         return;
     }

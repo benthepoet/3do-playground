@@ -216,8 +216,56 @@ static void test_sees(void)
     CHECK_EQ(kept > 5000 && kept < 20000, 1);
 }
 
+static void test_pixel_outside(void)
+{
+    CHECK_EQ(view_pixel_outside(0, 0), 0);
+    CHECK_EQ(view_pixel_outside(SCREEN_W - 1, SCREEN_H - 1), 0);
+    CHECK_EQ(view_pixel_outside(-1, 100), OUT_LEFT);
+    CHECK_EQ(view_pixel_outside(SCREEN_W, 100), OUT_RIGHT);
+    CHECK_EQ(view_pixel_outside(100, -1), OUT_TOP);
+    CHECK_EQ(view_pixel_outside(100, SCREEN_H), OUT_BOTTOM);
+    CHECK_EQ(view_pixel_outside(-9, 900), OUT_LEFT | OUT_BOTTOM);
+}
+
+/* Against the area of each half. */
+static void test_halves(void)
+{
+    int x[4];
+    int y[4];
+    int hx[4];
+    int hy[4];
+    int faces;
+    int one = 0;
+    int i;
+    int k;
+
+    for (i = 0; i < 20000; i++) {
+        for (k = 0; k < 4; k++) {
+            x[k] = rnd(900);
+            y[k] = rnd(900);
+        }
+        faces = 0;
+        for (k = 0; k < 2; k++) {
+            hx[0] = x[0];
+            hy[0] = y[0];
+            hx[1] = x[k + 1];
+            hy[1] = y[k + 1];
+            hx[2] = hx[3] = x[k + 2];
+            hy[2] = hy[3] = y[k + 2];
+            faces += view_area2(hx, hy) > 0;
+        }
+        CHECK_EQ(view_halves_away(x, y), faces == 0);
+        if (view_area2(x, y) > 0)
+            CHECK_EQ(view_halves_away(x, y), 0);
+        one += faces == 1;
+    }
+    CHECK_EQ(one > 1000, 1);
+}
+
 int main(void)
 {
+    test_pixel_outside();
+    test_halves();
     test_sees();
     test_project();
     test_ball();

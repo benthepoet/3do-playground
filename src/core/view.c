@@ -21,8 +21,9 @@ int view_ball(int x, int y, int z, int radius)
 
 int view_sees(int axes[3][3], const int d[3], int radius, int far)
 {
-    /* 24.8 times 14 bits of fraction. Each place is off by less than 4 / 256
-     * then, so the ball grows by that. */
+    /* 24.8 times 14 bits of fraction. The bits dropped put each place off by
+     * less than 7 / 256: under 2 for those of d, under 4 for those of the axes
+     * at 128 units, and 1 for the sum's. So the ball grows by that. */
     int dx = d[0] >> 8;
     int dy = d[1] >> 8;
     int dz = d[2] >> 8;
@@ -30,7 +31,7 @@ int view_sees(int axes[3][3], const int d[3], int radius, int far)
     int y;
     int z;
 
-    radius += 4 << 8;
+    radius += 7 << 8;
     z = (dx * (axes[2][0] >> 2) + dy * (axes[2][1] >> 2)
          + dz * (axes[2][2] >> 2)) >> 14 << 8;
     if (z + radius < VIEW_NEAR || (far && z - radius >= far))
@@ -64,6 +65,12 @@ int view_outside(int x, int y, int z)
     if (z < VIEW_NEAR)
         out |= OUT_NEAR;
     return out;
+}
+
+int view_pixel_outside(int x, int y)
+{
+    return (x < 0 ? OUT_LEFT : x >= SCREEN_W ? OUT_RIGHT : 0)
+           | (y < 0 ? OUT_TOP : y >= SCREEN_H ? OUT_BOTTOM : 0);
 }
 
 /* How far a point is inside a plane, in units that differ by plane. */
@@ -187,6 +194,15 @@ void view_project(int *sx, int *sy, const ViewPoint *p)
 int view_area2(const int *x, const int *y)
 {
     return (x[2] - x[0]) * (y[3] - y[1]) - (x[3] - x[1]) * (y[2] - y[0]);
+}
+
+int view_halves_away(const int *x, const int *y)
+{
+    int down_x = x[2] - x[0];
+    int down_y = y[2] - y[0];
+
+    return down_x * (y[2] - y[1]) <= (x[2] - x[1]) * down_y
+           && (x[3] - x[0]) * (y[3] - y[2]) <= (x[3] - x[2]) * (y[3] - y[0]);
 }
 
 #define OVERLAP 2
