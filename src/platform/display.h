@@ -4,12 +4,12 @@
 #include "types.h"
 #include "graphics.h"
 
-/* A double-buffered 320x240 display. Each frame: display_clear unless the
+/* A 320x240 display with three screens, 150 KB of VRAM each. Each frame: display_clear unless the
  * drawing covers the whole screen, display_draw, display_flip. */
 
-/* What you draw once shows only on every other flip. A screen that changes
+/* What you draw once shows only on every third flip. A screen that changes
  * rarely must be drawn this many times. */
-#define DISPLAY_SCREENS 2
+#define DISPLAY_SCREENS 3
 
 Err display_open(void);
 Err display_clear(unsigned int rgb15); /* as RGB15 in core/shade.h */
@@ -28,7 +28,9 @@ Err display_draw(CCB *cels);
  * about 0.13 ms a character in Opera: for menus and short labels. */
 Err display_text(int x, int y, const char *text);
 
-/* Show the finished picture and wait for the vertical blank. */
+/* Show the finished picture from the next vertical blank on. Waits for that
+ * blank, or if the picture was late, only until there is a screen to draw
+ * on. */
 Err display_flip(void);
 
 #endif

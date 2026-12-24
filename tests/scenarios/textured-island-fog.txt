@@ -1,7 +1,7 @@
 # The textured island in fog, from the start and from as high as the camera goes,
-# where its far side is gone. In the release build a loop takes 3 frames here, so
-# start-next shows the other screen buffer. Then with solid trees, from as low as
-# it goes, and there without fog again. The waves and ripples are stopped.
+# where its far side is gone. The first four shots show all three
+# screen buffers, at 30 loops a second or at 20. Then with solid trees, from as
+# low as it goes, and there without fog again. The waves and ripples are stopped.
 press 600:5:down
 press 620:5:down
 press 640:5:down
@@ -13,7 +13,9 @@ press 840:5:p
 press 860:60:l,r
 press 880:5:p
 shot 960 start
-shot 963 start-next
+shot 962 start-next
+shot 964 start-third
+shot 966 start-fourth
 press 980:120:a
 shot 1140 high
 press 1160:60:c

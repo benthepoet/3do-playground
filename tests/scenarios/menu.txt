@@ -1,9 +1,10 @@
 # The menu, an experiment, and back, twice. The menu draws only when it
-# changes, so both screens must be right before and after. X alone, or with
+# changes, so all three screens must be right before and after. X alone, or with
 # one shoulder button, stays in the experiment. The second visit starts
 # afresh, and neither visit loses memory.
 shot 580 boot
 shot 581 boot-next
+shot 582 boot-third
 press 600:5:a
 press 700:30:right
 press 750:5:x
@@ -15,6 +16,7 @@ press 850:30:l,r
 press 860:5:x
 shot 950 back
 shot 951 back-next
+shot 952 back-third
 press 1000:5:a
 press 1100:5:a
 press 1200:30:l,r

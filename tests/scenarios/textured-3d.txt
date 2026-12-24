@@ -7,6 +7,7 @@ press 700:5:a
 press 800:5:x
 shot 900 start
 shot 902 start-next
+shot 904 start-third
 # With the splitting off, the pictures on near faces bend.
 press 920:5:p
 shot 960 bent

@@ -1,5 +1,6 @@
-# The textured island from the sea, with the waves and ripples stopped. The first
-# two shots show both screen buffers. The readout is hidden, because its time
+# The textured island from the sea, with the waves and ripples stopped. Three
+# of the first four shots are one game loop apart, at 60 loops a second or at 30,
+# so they show all three screen buffers. The readout is hidden, because its time
 # changes.
 press 600:5:down
 press 620:5:down
@@ -12,6 +13,7 @@ press 840:5:p
 shot 920 start
 shot 921 start-next
 shot 922 start-third
+shot 924 start-fourth
 # From as high as the camera goes.
 press 940:120:a
 shot 1100 high
