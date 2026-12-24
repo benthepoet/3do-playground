@@ -225,6 +225,78 @@ static void test_waves(void)
     CHECK_EQ(left_out > 0, 1);
 }
 
+/* The cell is right at both ends of each, for every one. */
+static void test_cells(void)
+{
+    int row;
+    int col;
+    int x;
+    int z;
+
+    for (row = 0; row < ISLAND_CELLS; row++)
+        for (col = 0; col < ISLAND_CELLS; col++) {
+            x = FIX(col * ISLAND_CELL - ISLAND_HALF);
+            z = FIX(row * ISLAND_CELL - ISLAND_HALF);
+            CHECK_EQ(island_kind(&island, x, z), island.kind[row][col]);
+            x += FIX(ISLAND_CELL) - 1;
+            CHECK_EQ(island_kind(&island, x, z), island.kind[row][col]);
+            z += FIX(ISLAND_CELL) - 1;
+            CHECK_EQ(island_kind(&island, x, z), island.kind[row][col]);
+        }
+}
+
+/* 1 if a point is in a ball. In 24.8, so with a little room. */
+static int in_ball(const int middle[3], int radius, int x, int y, int z)
+{
+    int a = (x - middle[0]) >> 8;
+    int b = (y - middle[1]) >> 8;
+    int c = (z - middle[2]) >> 8;
+
+    radius = (radius >> 8) + 2;
+    return a * a + b * b + c * c <= radius * radius;
+}
+
+static void test_ball(void)
+{
+    int middle[3];
+    int radius;
+    int row;
+    int col;
+    int i;
+    int j;
+    int k;
+    int y;
+    int some;
+    int small = 0;
+
+    for (row = 0; row < ISLAND_CELLS; row += 4)
+        for (col = 0; col < ISLAND_CELLS; col += 4) {
+            radius = island_ball(&island, row, col, 4, FIX(3), middle);
+            some = 0;
+            for (i = row; i < row + 4; i++)
+                for (j = col; j < col + 4; j++) {
+                    if (island.kind[i][j] == ISLAND_DEEP)
+                        continue;
+                    some = 1;
+                    for (k = 0; k < 4; k++) {
+                        y = at(i + (k >> 1), j + (k & 1));
+                        if (island.tree[i][j])
+                            y += FIX(3);
+                        CHECK_EQ(in_ball(middle, radius,
+                                         FIX((j + (k & 1)) * ISLAND_CELL
+                                             - ISLAND_HALF), y,
+                                         FIX((i + (k >> 1)) * ISLAND_CELL
+                                             - ISLAND_HALF)), 1);
+                    }
+                }
+            CHECK_EQ(radius > 0, some);
+            /* 10 to two sides, and half the height. */
+            CHECK_EQ(radius < FIX(17), 1);
+            small += radius > 0 && radius < FIX(12);
+        }
+    CHECK_EQ(small > 0, 1);
+}
+
 /* 1 if none of the cells that meet at a grid point is land. */
 static int is_open(int row, int col)
 {
@@ -281,6 +353,8 @@ int main(void)
     test_shape();
     test_ground();
     test_grounds();
+    test_cells();
+    test_ball();
     test_order();
     test_sea_row();
     test_waves();

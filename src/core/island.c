@@ -196,7 +196,9 @@ static int cell_of(int v)
     v += FIX(ISLAND_HALF);
     if (v < 0 || v >= FIX(2 * ISLAND_HALF))
         return -1;
-    return v / FIX(ISLAND_CELL);
+    /* v / FIX(ISLAND_CELL), without the division, for each wave: 3277 / 65536
+     * is close enough to 1 / 20 for numbers this small. */
+    return (v >> 14) * 3277 >> 16;
 }
 
 int island_kind(const Island *island, int x, int z)
@@ -225,6 +227,56 @@ int island_ground(const Island *island, int x, int z)
     far_h = island->height[row + 1][col];
     far_h += fix_mul(island->height[row + 1][col + 1] - far_h, along);
     return near_h + fix_mul(far_h - near_h, up);
+}
+
+int island_ball(const Island *island, int row, int col, int cells, int tall,
+                int middle[3])
+{
+    int lo[3];
+    int hi[3];
+    int at[3];
+    int sum = 0;
+    int half;
+    int i;
+    int j;
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        lo[k] = FIX(2 * ISLAND_HALF);
+        hi[k] = -lo[k];
+    }
+    for (i = row; i < row + cells; i++)
+        for (j = col; j < col + cells; j++) {
+            if (island->kind[i][j] == ISLAND_DEEP)
+                continue;
+            for (k = 0; k < 4; k++) { /* its corners */
+                at[0] = FIX((j + (k & 1)) * ISLAND_CELL - ISLAND_HALF);
+                at[1] = island->height[i + (k >> 1)][j + (k & 1)];
+                at[2] = FIX((i + (k >> 1)) * ISLAND_CELL - ISLAND_HALF);
+                if (at[0] < lo[0])
+                    lo[0] = at[0];
+                if (at[0] > hi[0])
+                    hi[0] = at[0];
+                if (at[1] < lo[1])
+                    lo[1] = at[1];
+                if (island->tree[i][j])
+                    at[1] += tall;
+                if (at[1] > hi[1])
+                    hi[1] = at[1];
+                if (at[2] < lo[2])
+                    lo[2] = at[2];
+                if (at[2] > hi[2])
+                    hi[2] = at[2];
+            }
+        }
+    if (lo[0] > hi[0])
+        return 0;
+    for (k = 0; k < 3; k++) {
+        middle[k] = lo[k] + ((hi[k] - lo[k]) >> 1);
+        half = ((hi[k] - lo[k]) >> 9) + 1; /* 24.8, rounded up */
+        sum += half * half;
+    }
+    return (root(sum) + 1) << 8;
 }
 
 void strips_order(int *order, int count, int lo, int size, int eye)

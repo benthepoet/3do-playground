@@ -47,6 +47,12 @@ int island_ground(const Island *island, int x, int z);
 /* ISLAND_DEEP outside the grid. */
 int island_kind(const Island *island, int x, int z);
 
+/* A ball around what there is to draw in a square of cells, each side cells
+ * long, with tall above the ground wherever a tree stands. Sets its middle and
+ * returns its radius, 16.16, or 0 if there is only deep sea. */
+int island_ball(const Island *island, int row, int col, int cells, int tall,
+                int middle[3]);
+
 /* An order to draw count strips in, each size wide and the first starting at
  * lo: from both ends towards the one with the eye, or nearest to it. Rows
  * in this order, and columns in this order within each, never paint a cell

@@ -38,12 +38,8 @@
 #define BLOCKS       (ISLAND_CELLS / BLOCK)
 #define BLOCK_SIDE   (BLOCK + 1)
 #define BLOCK_POINTS (BLOCK_SIDE * BLOCK_SIDE)
-#define BLOCK_SIZE   (BLOCK * ISLAND_CELL)
 #define TREE_POINTS  5
 #define CARD_POINTS  2 /* a tree as a card */
-
-/* Around the middle of any block: 10 to each side and ISLAND_TOP / 2 up. */
-#define BLOCK_RADIUS FIX(17)
 
 #define TREE_TALL FIX(3)
 #define TREE_WIDE (FIX_ONE * 5 / 4) /* half: inside its cell */
@@ -87,6 +83,8 @@ static const int origin[3] = { 0, 0, 0 };
 typedef struct Block {
     int count; /* of the points; 0 if there is only deep sea */
     unsigned char trees[BLOCK][BLOCK]; /* the first point, or 0 */
+    int middle[3]; /* of a ball around it */
+    int radius;
     int points[RENDER_MAX_POINTS][3];
 } Block;
 
@@ -142,7 +140,6 @@ static void place_tree(int (*points)[3], int n, int row, int col)
 static void make_block(Block *b, int first_row, int first_col)
 {
     int tree_points = cards ? CARD_POINTS : TREE_POINTS;
-    int shows = 0;
     int n = 0;
     int i;
     int j;
@@ -158,8 +155,6 @@ static void make_block(Block *b, int first_row, int first_col)
         }
     for (i = 0; i < BLOCK; i++)
         for (j = 0; j < BLOCK; j++) {
-            if (island.kind[first_row + i][first_col + j] != ISLAND_DEEP)
-                shows = 1;
             b->trees[i][j] = 0;
             if (!island.tree[first_row + i][first_col + j])
                 continue;
@@ -172,7 +167,9 @@ static void make_block(Block *b, int first_row, int first_col)
                 n += tree_points;
             }
         }
-    b->count = shows ? n : 0;
+    b->radius = island_ball(&island, first_row, first_col, BLOCK, TREE_TALL,
+                            b->middle);
+    b->count = b->radius > 0 ? n : 0;
 }
 
 static void make_blocks(void)
@@ -451,26 +448,21 @@ static void draw_island(void)
 {
     int rows[BLOCKS];
     int cols[BLOCKS];
-    int middle[3];
+    const Block *b;
     int depth;
     int i;
     int j;
 
-    strips_order(rows, BLOCKS, FIX(-ISLAND_HALF), FIX(BLOCK_SIZE),
-                 camera.pos[2]);
-    strips_order(cols, BLOCKS, FIX(-ISLAND_HALF), FIX(BLOCK_SIZE),
-                 camera.pos[0]);
-    middle[1] = FIX(ISLAND_TOP) / 2;
-    for (i = 0; i < BLOCKS; i++) {
-        middle[2] = FIX(rows[i] * BLOCK_SIZE - ISLAND_HALF + BLOCK_SIZE / 2);
+    strips_order(rows, BLOCKS, FIX(-ISLAND_HALF),
+                 FIX(BLOCK * ISLAND_CELL), camera.pos[2]);
+    strips_order(cols, BLOCKS, FIX(-ISLAND_HALF),
+                 FIX(BLOCK * ISLAND_CELL), camera.pos[0]);
+    for (i = 0; i < BLOCKS; i++)
         for (j = 0; j < BLOCKS; j++) {
-            middle[0] = FIX(cols[j] * BLOCK_SIZE - ISLAND_HALF
-                            + BLOCK_SIZE / 2);
-            if (blocks[rows[i] * BLOCKS + cols[j]].count > 0
-                && render_sees(middle, BLOCK_RADIUS, &depth))
+            b = &blocks[rows[i] * BLOCKS + cols[j]];
+            if (b->count > 0 && render_sees(b->middle, b->radius, &depth))
                 draw_block(rows[i], cols[j]);
         }
-    }
 }
 
 /* All the pictures of water have the same palette. */
