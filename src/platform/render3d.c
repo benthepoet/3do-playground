@@ -24,8 +24,14 @@
  * smaller size of the picture. */
 #define STEEP_PIXELS 64
 #define SMALLEST     8
+#define SMALLEST_BENT 16 /* for a cell of a grid: there are many more */
 #define SMALLEST_CUT 4
 #define CUT_LEVEL    2 /* the size with one pixel for SMALLEST_CUT */
+
+/* A cell of a grid is drawn from this size of its picture. Few cells are small
+ * enough for the next. */
+#define GRID_LEVEL 1
+#define GRID_BITS  (TEXTURE_BITS - GRID_LEVEL)
 
 /* Pixels that a cell with a picture reaches over its neighbours: more to the
  * right and down, where the engine leaves off a little early. */
@@ -700,7 +706,8 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
     wide = spread(x[0], x[1], x[2], x[3]);
     high = spread(y[0], y[1], y[2], y[3]);
     while (level < TEXTURE_LEVELS - 1 && w > 8 && h > 8
-           && wide <= w * 3 / 4 && high <= h * 3 / 4) {
+           && ((face_bends && level < GRID_LEVEL)
+               || (wide <= w * 3 / 4 && high <= h * 3 / 4))) {
         level++;
         w >>= 1;
         h >>= 1;
@@ -767,7 +774,7 @@ static int gap(int a, int b)
 /* Which way to cut a face in two so that its picture bends less: SPLIT_U
  * across the picture, SPLIT_V down it, or 0 if it hardly bends. It bends
  * along a direction in which the far end is over 1.75 times as far away as the
- * near one. The arguments are its corners' z. */
+ * near one, or twice for a cell of a grid. The arguments are its corners' z. */
 #define SPLIT_U 1
 #define SPLIT_V 2
 static int steep_way(int a, int b, int c, int d)
@@ -782,7 +789,7 @@ static int steep_way(int a, int b, int c, int d)
         near_z = c;
     if (d < near_z)
         near_z = d;
-    near_z += near_z >> 1; /* the sums above count two edges */
+    near_z += face_bends ? near_z : near_z >> 1; /* the sums count two edges */
     if (along_u <= near_z && along_v <= near_z)
         return 0;
     return along_u > along_v ? SPLIT_U : SPLIT_V;
@@ -798,7 +805,7 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
     int y[4];
     int good;
     int way = 0;
-    int smallest = SMALLEST;
+    int smallest = face_bends ? SMALLEST_BENT : SMALLEST;
     int i;
 
     if (a->outside & b->outside & c->outside & d->outside)
@@ -1037,8 +1044,6 @@ void render_grid_picture(int first, int side, const Texture *texture,
     int up_y;
     int wide;
     int high;
-    int level;
-    int bits;
     int over_x[4];
     int over_y[4];
 
@@ -1088,10 +1093,6 @@ void render_grid_picture(int first, int side, const Texture *texture,
         return;
     }
     cel = &cels[cel_count++];
-    level = 0;
-    if (wide <= TEXTURE_SIZE * 3 / 4 && high <= TEXTURE_SIZE * 3 / 4)
-        level = 1; /* few cells are small enough for the next size */
-    bits = TEXTURE_BITS - level;
 
     /* Move each corner out, at right angles to the diagonal between its two
      * neighbours. (Moving them all right and down, as view_widen does, moves
@@ -1107,21 +1108,21 @@ void render_grid_picture(int first, int side, const Texture *texture,
     across_y = (s32)y1 + over_y[1] - y;
     cel->ccb_XPos = x << 16;
     cel->ccb_YPos = y << 16;
-    cel->ccb_HDX = across_x << (20 - bits);
-    cel->ccb_HDY = across_y << (20 - bits);
+    cel->ccb_HDX = across_x << (20 - GRID_BITS);
+    cel->ccb_HDY = across_y << (20 - GRID_BITS);
     x = (s32)x3 + over_x[3] - x;
     y = (s32)y3 + over_y[3] - y;
-    cel->ccb_VDX = x << (16 - bits);
-    cel->ccb_VDY = y << (16 - bits);
+    cel->ccb_VDX = x << (16 - GRID_BITS);
+    cel->ccb_VDY = y << (16 - GRID_BITS);
     x = (cel->ccb_XPos >> 16) + x; /* corner 3 again */
     y = (cel->ccb_YPos >> 16) + y;
     cel->ccb_HDDX = ((s32)x2 + over_x[2] - x - across_x)
-                    << (20 - 2 * bits);
+                    << (20 - 2 * GRID_BITS);
     cel->ccb_HDDY = ((s32)y2 + over_y[2] - y - across_y)
-                    << (20 - 2 * bits);
-    cel->ccb_SourcePtr = (CelData *)&texture->words[texture_start(level)];
-    cel->ccb_PRE0 = whole_pre0[level];
-    cel->ccb_PRE1 = whole_pre1[level];
+                    << (20 - 2 * GRID_BITS);
+    cel->ccb_SourcePtr = (CelData *)&texture->words[texture_start(GRID_LEVEL)];
+    cel->ccb_PRE0 = whole_pre0[GRID_LEVEL];
+    cel->ccb_PRE1 = whole_pre1[GRID_LEVEL];
     cel->ccb_PIXC = shade_pixc[shade];
     use_palette(cel, texture);
 }

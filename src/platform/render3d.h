@@ -64,7 +64,8 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
 
 /* render_grid_cell with a picture, whose top is at the larger z. shade is from
  * shade_eighths. rgb15 is the plain colour, shaded already, for a cell seen
- * nearly edge-on. */
+ * nearly edge-on. The middle size of the picture is used even close by, so it
+ * should look the same as the largest. */
 void render_grid_picture(int first, int side, const Texture *texture,
                          int shade, unsigned int rgb15);
 

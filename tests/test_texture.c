@@ -57,6 +57,10 @@ static void check_ground(void (*make)(Texture *))
 
     check_texture(make);
     make(&t);
+    /* Blocks of 2 by 2, so the middle size is the same picture. */
+    for (i = 0; i < 32 * 32; i++)
+        CHECK_EQ(texture_pixel(&t, 0, i & 31, i >> 5),
+                 texture_pixel(&t, 1, (i & 31) >> 1, i >> 6));
     for (rows = 0; rows < 2; rows++) {
         most = 0;
         for (i = 1; i < TEXTURE_SIZE; i++) {

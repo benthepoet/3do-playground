@@ -267,6 +267,24 @@ static int limit(int c)
     return c < 0 ? 0 : c > 15 ? 15 : c;
 }
 
+/* Make the largest size, and its moved copy, out of blocks of 2 by 2, each a
+ * pixel of the middle size. Then a cell can always be drawn from the middle
+ * one, with a quarter of the pixels to read, and looks the same. */
+static void coarsen(Texture *t)
+{
+    int x;
+    int y;
+    int c;
+
+    for (y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++) {
+            c = texture_pixel(t, 1, x >> 1, y >> 1);
+            put(t, 0, x, y, c);
+            if (x >= 4)
+                put(t, TEXTURE_MOVED, x - 4, y, c);
+        }
+}
+
 /* Patches, with short upright blades. */
 static void grass(Texture *t, unsigned int dark, unsigned int light)
 {
@@ -285,6 +303,7 @@ static void grass(Texture *t, unsigned int dark, unsigned int light)
             put(t, 0, x, y, limit(c));
         }
     finish(t);
+    coarsen(t);
 }
 
 void texture_grass(Texture *t)
@@ -313,6 +332,7 @@ void texture_sand(Texture *t)
             put(t, 0, x, y, limit(c));
         }
     finish(t);
+    coarsen(t);
 }
 
 /* Lumps, with dark cracks between them. */
@@ -336,6 +356,7 @@ void texture_rock(Texture *t)
             put(t, 0, x, y, limit(c));
         }
     finish(t);
+    coarsen(t);
 }
 
 /* Three skirts of branches, one over the next, on a short trunk. */

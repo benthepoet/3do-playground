@@ -35,7 +35,9 @@ void texture_paving(Texture *t);
 void texture_crate(Texture *t);
 
 /* Ground. Each picture runs on into itself at every edge, so that it can cover
- * a field of cells. */
+ * a field of cells. The largest size is in blocks of 2 by 2, so that it looks
+ * the same as the middle one: see render_grid_picture. That goes for water
+ * too. */
 void texture_grass(Texture *t);
 void texture_woods(Texture *t); /* darker grass */
 void texture_sand(Texture *t);
