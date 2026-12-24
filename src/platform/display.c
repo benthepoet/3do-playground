@@ -1,20 +1,23 @@
 #include "platform/display.h"
 
 #include "displayutils.h"
+#include "mem.h"
 
 #include "core/pages.h"
+#include "core/screen.h"
 
 #define ALL_BITS (-1)
 
 /* For fewer rows a cel is as fast. In Opera, 5 to 12 here make no difference,
  * and 24 is slower. */
 #define FILL_ROWS 8
-#define PAGE_BYTES 2048
+#define PAGE_BYTES 2048 /* pages_between counts on this */
 
 static ScreenContext sc;
 static Item vram_io;
 static Item vbl_io;
 static int back; /* the screen being drawn */
+static int can_fill; /* pages and rows are as pages_between expects */
 
 Err display_open(void)
 {
@@ -33,6 +36,8 @@ Err display_open(void)
     if (vbl_io < 0)
         return vbl_io;
     back = 0;
+    can_fill = GetPageSize(MEMTYPE_VRAM) == PAGE_BYTES
+               && sc.sc_Bitmaps[0]->bm_Width == SCREEN_W;
     return 0;
 }
 
@@ -50,7 +55,7 @@ Err display_fill(int *top, int *bottom, unsigned int rgb15)
     int first;
     int count;
 
-    if (*bottom - *top < FILL_ROWS) {
+    if (!can_fill || *bottom - *top < FILL_ROWS) {
         *bottom = *top;
         return 0;
     }

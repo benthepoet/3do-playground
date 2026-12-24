@@ -285,10 +285,6 @@ static void draw_waves(int axes[3][3])
     int x;
     int z;
     int wide;
-    int dx;
-    int dz;
-    int ahead;
-    int aside;
 
     for (row = first_z; row < first_z + WAVES; row++)
         for (col = first_x; col < first_x + WAVES; col++) {
@@ -298,21 +294,8 @@ static void draw_waves(int axes[3][3])
                 continue;
             x = FIX(col * WAVE_GAP + (k & 7));
             z = FIX(row * WAVE_GAP + (k >> 3 & 7)) + s;
-            /* Leave out those that can't show, before the work of placing
-             * them. In units, 24.8: how far ahead of the eye on the level,
-             * and to the side. The view is 0.8 of the depth to each side,
-             * and the depth of a wave is never more than its distance ahead
-             * and the eye's height together. 4 allows for the wave's size
-             * and for rounding. */
-            dx = (x - camera.pos[0]) >> 16;
-            dz = (z - camera.pos[2]) >> 16;
-            ahead = dz * (axes[0][0] >> 8) - dx * (axes[0][2] >> 8);
-            aside = dx * (axes[0][0] >> 8) + dz * (axes[0][2] >> 8);
-            if (aside < 0)
-                aside = -aside;
-            if (ahead < -4 * 256
-                || (aside - 4 * 256) * 5
-                       > (ahead + (camera.pos[1] >> 8)) * 4
+            /* Before the work of placing it. */
+            if (!wave_may_show(axes, camera.pos, x, z)
                 || island_kind(&island, x, z) != ISLAND_DEEP)
                 continue;
             wide = FIX_ONE + s;

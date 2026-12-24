@@ -373,7 +373,7 @@ static void add_cut_face(const ViewPoint *in)
     n = view_clip(out, in);
     for (i = 0; i < n; i++) {
         v = out[i].tag;
-        if (v >= 0 && good[v]) { /* the pixel that whole faces use */
+        if (v >= 0 && (all_good || good[v])) { /* the pixel that whole faces use */
             px[i] = screen_x[v];
             py[i] = screen_y[v];
         } else {

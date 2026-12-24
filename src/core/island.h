@@ -42,4 +42,9 @@ void strips_order(int *order, int count, int lo, int size, int eye);
  * so that what is drawn beside it leaves the screen with it. */
 int sea_row(int axes[3][3], int height, int distance);
 
+/* 0 if a wave centred on x and z, at sea level, can't be in view: it is too
+ * far behind the eye or to the side. A wave reaches at most 2 units from its
+ * centre. eye is above the sea. */
+int wave_may_show(int axes[3][3], const int eye[3], int x, int z);
+
 #endif

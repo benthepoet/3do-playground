@@ -236,3 +236,22 @@ int sea_row(int axes[3][3], int height, int distance)
     /* Shifted, so that 200 times 200 units fits. */
     return SCREEN_H / 2 - (y >> 6) * VIEW_DIST / (z >> 6);
 }
+
+#define WAVE_ROOM (4 << 8) /* for a wave's size, and for rounding: 24.8 */
+
+int wave_may_show(int axes[3][3], const int eye[3], int x, int z)
+{
+    /* In units, 24.8: how far ahead of the eye on the level, and to the
+     * side. */
+    int dx = (x - eye[0]) >> 16;
+    int dz = (z - eye[2]) >> 16;
+    int ahead = dz * (axes[0][0] >> 8) - dx * (axes[0][2] >> 8);
+    int aside = dx * (axes[0][0] >> 8) + dz * (axes[0][2] >> 8);
+
+    if (aside < 0)
+        aside = -aside;
+    /* The view is 0.8 of the depth to each side. The depth is never more
+     * than the distance ahead and the eye's height together. */
+    return ahead >= -WAVE_ROOM
+           && (aside - WAVE_ROOM) * 5 <= (ahead + (eye[1] >> 8)) * 4;
+}
