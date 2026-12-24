@@ -69,8 +69,38 @@ static void test_shade(void)
     }
 }
 
+static void test_adapt(void)
+{
+    int end = FIX(56);
+    int last;
+    int i;
+
+    /* Late pictures bring it in, a little at a time, but only so far. */
+    for (i = 0; i < 60; i++) {
+        last = end;
+        end = fog_adapt(end, FIX(56), 40000);
+        CHECK_EQ(end <= last && last - end <= FIX_ONE / 2, 1);
+        if (i < 30)
+            CHECK_EQ(end < last, 1);
+    }
+    CHECK_EQ(end, FOG_NEAREST);
+    /* Quick ones let it out again, no farther than wanted, and more slowly. */
+    for (i = 0; i < 200; i++) {
+        last = end;
+        end = fog_adapt(end, FIX(48), 20000);
+        CHECK_EQ(end >= last && end - last <= FIX_ONE / 8, 1);
+    }
+    CHECK_EQ(end, FIX(48));
+    /* In between it stays. */
+    CHECK_EQ(fog_adapt(FIX(44), FIX(56), 29000), FIX(44));
+    CHECK_EQ(fog_adapt(FIX(44), FIX(56), 33333) < FIX(44), 1);
+    CHECK_EQ(fog_adapt(FIX(56), FIX(48), 29000), FIX(48));
+    CHECK_EQ(fog_adapt(FIX(40), FIX(40), 40000), FIX(40));
+}
+
 int main(void)
 {
+    test_adapt();
     test_level();
     test_colour();
     test_shade();

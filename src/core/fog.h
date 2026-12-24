@@ -24,4 +24,11 @@ unsigned int fog_colour(unsigned int rgb15, int level);
  * fog isn't in the shade. */
 int fog_shade(int shade, int level);
 
+/* Where fog should end in the next picture, 16.16, if it ended at end in one
+ * that took usec microseconds: a little nearer if that was nearly too long for
+ * 30 pictures a second, down to FOG_NEAREST, and a little farther if there is
+ * time to spare, up to wanted, where the player has it. */
+#define FOG_NEAREST FIX(40)
+int fog_adapt(int end, int wanted, unsigned int usec);
+
 #endif
