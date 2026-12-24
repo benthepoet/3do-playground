@@ -47,7 +47,7 @@
 #define TREE_DIM  RGB15(2, 10, 4)
 
 #define WAVE_GAP   10 /* units from one wave to the next */
-#define WAVES      6  /* along each side of the square around the eye */
+#define WAVES      5  /* along each side of the square around the eye */
 #define WAVE_AHEAD 20 /* and its middle is this far in front */
 #define WAVE_SPEED 24 /* of ANGLE_FULL a tick: 2.8 s from crest to crest */
 #define WAVE_BATCH (RENDER_MAX_POINTS / 4)
@@ -343,9 +343,9 @@ static int gap_below(int v)
 static void draw_waves(int axes[3][3])
 {
     int first_x = gap_below(camera.pos[0] + axes[2][0] * WAVE_AHEAD)
-                  - WAVES / 2 + 1;
+                  - WAVES / 2;
     int first_z = gap_below(camera.pos[2] + axes[2][2] * WAVE_AHEAD)
-                  - WAVES / 2 + 1;
+                  - WAVES / 2;
     int (*p)[3];
     int count = 0;
     int row;
