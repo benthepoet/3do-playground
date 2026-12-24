@@ -1,0 +1,24 @@
+# Down at the sea, where the nearest cells are split to look straight. The
+# height and the turn are exact. The waves stand still in every shot: how far
+# they and the ripples have come depends on the frame rate.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 680:5:down
+press 720:5:a
+press 820:5:x
+press 840:5:p
+press 870:150:b
+press 1040:60:c
+press 1050:5:p
+shot 1130 split
+press 1150:5:p
+
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: yaw 256
+expect game: waves 1
+expect game: camera 0 3 -42

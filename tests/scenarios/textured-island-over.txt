@@ -1,7 +1,7 @@
-# Fly low over the island, so that near ground is split into pieces and cut at
-# the eye. Then look back from the far side, from as high as the camera goes and
-# from as low. The stops are exact, so the pictures don't depend on the frame
-# rate.
+# Fly low over the island, where near ground is split and cut at the eye: the
+# game must not stop or run out of cels. There is no shot on the way, because
+# the place would depend on the frame rate. Then look back from the far side,
+# from as high as the camera goes and from as low. Those stops are exact.
 press 600:5:down
 press 620:5:down
 press 640:5:down
@@ -25,6 +25,7 @@ press 1865:5:p
 shot 1920 behind
 press 1950:300:b
 shot 2280 low
+press 2300:5:p
 
 expect game: menu
 expect game: open Textured island
@@ -38,3 +39,5 @@ expect game: yaw 1280
 expect game: yaw 1536
 expect game: yaw 1792
 expect game: yaw 2048
+expect game: waves 1
+expect game: camera 0 3 42

@@ -321,15 +321,32 @@ void texture_rock(Texture *t)
 
 void texture_water(Texture *t)
 {
+    int below[257]; /* how many pixels have less than each noise value */
     int x;
     int y;
+    int i;
 
-    start(t);
-    ramp(t, RGB15(4, 18, 22), RGB15(20, 30, 31)); /* to make the sizes by */
+    for (i = 0; i <= 256; i++)
+        below[i] = 0;
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 0; x < TEXTURE_SIZE; x++)
-            put(t, 0, x, y, noise(x, y, 8, 7) / 8 & 15);
+            below[noise(x, y, 8, 7) + 1]++;
+    for (i = 1; i <= 256; i++)
+        below[i] += below[i - 1];
+    start(t);
+    ramp(t, RGB15(4, 18, 22), RGB15(20, 30, 31)); /* finish needs some colours */
+    /* Twice round all the heights, and each about equally common, or the
+     * water would grow lighter and darker as the ripples move. */
+    for (y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++)
+            put(t, 0, x, y, below[noise(x, y, 8, 7)] / 32 & 15);
     finish(t);
+    /* The average of two heights that go round means nothing, so the smaller
+     * sizes take single pixels instead. */
+    for (i = 1; i < TEXTURE_LEVELS; i++)
+        for (y = 0; y < TEXTURE_SIZE >> i; y++)
+            for (x = 0; x < TEXTURE_SIZE >> i; x++)
+                put(t, i, x, y, texture_pixel(t, 0, x << i, y << i));
     texture_ripple(t, 0);
 }
 

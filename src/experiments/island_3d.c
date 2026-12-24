@@ -167,8 +167,8 @@ static s32 pictures_size(void)
     return (s32)(ISLAND_GROUNDS * sizeof(Texture));
 }
 
-/* A cell that is too small for its picture gets the same colour plain, so that
- * nothing changes much as it comes nearer. */
+/* A cell seen nearly edge-on is drawn plain, so give it the colour that its
+ * picture has on average. */
 static void make_pictures(void)
 {
     unsigned int average[ISLAND_GROUNDS];

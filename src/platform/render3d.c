@@ -56,7 +56,6 @@ static int split_steep;
 static const Texture *face_texture; /* the face being added */
 static int face_shade;
 static int face_bends; /* its corners needn't lie in one plane */
-static unsigned int face_rgb15; /* for a face that bends: see add_picture */
 
 static int eye_pos[3];
 static int eye_axes[3][3];
@@ -645,6 +644,47 @@ static void use_palette(CCB *cel, const Texture *t)
     palette = t;
 }
 
+static __inline int size_of(int distance)
+{
+    return distance < 0 ? -distance : distance;
+}
+
+/* One direction of two opposite corners' move. */
+static __inline void grid_reach(int way, int other, int *corner, int *opposite)
+{
+    *corner = 0;
+    *opposite = 0;
+    if (size_of(way) * 2 < size_of(other))
+        return;
+    if (way > 0) {
+        *corner = GRID_MORE;
+        *opposite = -GRID_LESS;
+    } else if (way < 0) {
+        *corner = -GRID_LESS;
+        *opposite = GRID_MORE;
+    }
+}
+
+/* What view_widen does, for a piece of a cell. */
+static int grid_widen(int *x, int *y)
+{
+    int over_x[4];
+    int over_y[4];
+    int i;
+
+    if (view_area2(x, y) <= 0)
+        return 0;
+    grid_reach(y[2] - y[0], x[2] - x[0], &over_x[1], &over_x[3]);
+    grid_reach(x[0] - x[2], y[2] - y[0], &over_y[1], &over_y[3]);
+    grid_reach(y[3] - y[1], x[3] - x[1], &over_x[2], &over_x[0]);
+    grid_reach(x[1] - x[3], y[3] - y[1], &over_y[2], &over_y[0]);
+    for (i = 0; i < 4; i++) {
+        x[i] += over_x[i];
+        y[i] += over_y[i];
+    }
+    return 1;
+}
+
 /* A piece of the picture that starts at column u and row v of its largest
  * size, and is w by h pixels there. */
 static void add_picture(int *x, int *y, int u, int v, int w, int h)
@@ -667,16 +707,8 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
         u >>= 1;
         v >>= 1;
     }
-    if (!view_widen(x, y)) {
-        /* Half of a piece that bends may still show, on the crest of a hill.
-         * It is a sliver, so its plain colour will do. */
-        if (face_bends) {
-            cel_unpainted = cel_count;
-            add_halves(x, y);
-            render_paint(face_rgb15);
-        }
+    if (!(face_bends ? grid_widen(x, y) : view_widen(x, y)))
         return;
-    }
     cel = place_cel(x, y, log2_side(w), log2_side(h));
     if (cel == NULL)
         return;
@@ -872,14 +904,17 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
     add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 }
 
-/* On the screen, a cell smaller than this shows nothing of its picture that
- * its plain colour doesn't, and costs less in it. */
-#define PLAIN_PIXELS 16
+/* On the screen, a cell about this thin is drawn plain. It is on the crest of
+ * a hill, where part of a cell that bends may be turned away. The picture would
+ * leave that part out, and what is behind the hill would show between it and
+ * the next cell. */
+#define THIN_PIXELS 4
 
 /* A cell that reaches past the eye, or is near enough to bend. */
-static void add_grid_pieces(int first, int side)
+static void add_grid_pieces(int first, int side, unsigned int rgb15)
 {
     Corner c[4];
+    int away = 0;
     int i;
     int v;
 
@@ -892,32 +927,17 @@ static void add_grid_pieces(int first, int side)
         c[i].good = all_good || good[v];
         c[i].outside = outside[v];
     }
-    /* Both halves: one may face the eye while the other doesn't. */
-    if (view_faces_away(&c[0].p, &c[1].p, &c[3].p)
-        && view_faces_away(&c[2].p, &c[3].p, &c[1].p))
+    /* By each corner in turn, as a cell bends. If they don't agree, it is a
+     * sliver on a crest: see THIN_PIXELS. */
+    for (i = 0; i < 4; i++)
+        away += view_faces_away(&c[i].p, &c[(i + 1) & 3].p, &c[(i + 3) & 3].p);
+    if (away == 4)
         return;
-    add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-}
-
-static __inline int size_of(int distance)
-{
-    return distance < 0 ? -distance : distance;
-}
-
-/* One direction of two opposite corners' move. */
-static __inline void grid_reach(int way, int other, int *corner, int *opposite)
-{
-    *corner = 0;
-    *opposite = 0;
-    if (size_of(way) * 2 < size_of(other))
+    if (away > 0) {
+        render_grid_cell(first, side, rgb15);
         return;
-    if (way > 0) {
-        *corner = GRID_MORE;
-        *opposite = -GRID_LESS;
-    } else if (way < 0) {
-        *corner = -GRID_LESS;
-        *opposite = GRID_MORE;
     }
+    add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 }
 
 /* Most cells take the path to the end, in one place for the same reason as
@@ -959,9 +979,8 @@ void render_grid_picture(int first, int side, const Texture *texture,
     face_texture = texture;
     face_shade = shade;
     face_bends = 1;
-    face_rgb15 = rgb15;
     if (!all_good && !(g[0] && g[1] && g[side] && g[side + 1])) {
-        add_grid_pieces(first, side);
+        add_grid_pieces(first, side, rgb15);
         return;
     }
     x3 = sx[0];
@@ -983,8 +1002,8 @@ void render_grid_picture(int first, int side, const Texture *texture,
         wide = size_of(up_x);
     if (size_of(up_y) > high)
         high = size_of(up_y);
-    if ((wide < PLAIN_PIXELS && high < PLAIN_PIXELS)
-        || down_x * up_y <= up_x * down_y) {
+    if (down_x * up_y - up_x * down_y
+        <= THIN_PIXELS * (wide > high ? wide : high)) {
         render_grid_cell(first, side, rgb15);
         return;
     }
@@ -992,7 +1011,7 @@ void render_grid_picture(int first, int side, const Texture *texture,
         p = (const s32 (*)[3])&projected[first];
         if (steep_way((int)p[side][2], (int)p[side + 1][2], (int)p[1][2],
                       (int)p[0][2])) {
-            add_grid_pieces(first, side);
+            add_grid_pieces(first, side, rgb15);
             return;
         }
     }

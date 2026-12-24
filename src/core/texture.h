@@ -48,7 +48,7 @@ void texture_rock(Texture *t);
 void texture_water(Texture *t);
 void texture_ripple(Texture *t, int phase);
 
-/* The average colour, RGB15, for a face too small to show the picture. */
+/* The average colour, RGB15, for a face drawn without the picture. */
 unsigned int texture_average(const Texture *t);
 
 #endif

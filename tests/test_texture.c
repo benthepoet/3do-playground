@@ -1,5 +1,5 @@
 /* PC tests for src/core/texture.c. */
-#include "check.h"
+#include "check_near.h"
 #include "core/rotate.h"
 #include "core/texture.h"
 
@@ -75,6 +75,8 @@ static void test_water(void)
     static Texture a;
     static Texture b;
     int differ = 0;
+    int first;
+    int now;
     int i;
 
     texture_water(&a);
@@ -88,6 +90,19 @@ static void test_water(void)
         differ += a.colours[i] != b.colours[i];
     }
     CHECK_EQ(differ > 0, 1);
+    /* Colour 0 is the brightest now, and 15 is as near to it as 1. */
+    for (i = 1; i < 8; i++)
+        CHECK_EQ(a.colours[i], a.colours[16 - i]);
+    CHECK_EQ(a.colours[15] != a.colours[8], 1);
+    /* It stays about as light all the time, even at the smallest size. */
+    first = (int)texture_average(&a);
+    for (i = 0; i < 16; i++) {
+        texture_ripple(&b, i * (ANGLE_FULL / 16));
+        now = (int)texture_average(&b);
+        CHECK_NEAR(now >> 10, first >> 10, 2);
+        CHECK_NEAR(now >> 5 & 31, first >> 5 & 31, 2);
+        CHECK_NEAR(now & 31, first & 31, 2);
+    }
     texture_ripple(&b, ANGLE_FULL); /* all the way round */
     for (i = 0; i < 16; i++)
         CHECK_EQ(a.colours[i], b.colours[i]);
