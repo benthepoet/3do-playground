@@ -14,7 +14,11 @@
 #define FILL_ROWS 8
 #define PAGE_BYTES 2048 /* pages_between counts on this */
 
-#define LATE 2 /* vertical blanks from its start: under 30 pictures a second */
+/* Vertical blanks since a picture was started, for it to be late. Those that are
+ * keep the display under 30 pictures a second. One started partway to a blank,
+ * after a late one, may count as late sooner, which only starts the next one
+ * early too. */
+#define LATE 2
 
 static ScreenContext sc;
 static Item vram_io;
