@@ -28,7 +28,7 @@ place_next
 ; whole ones from its top left, up to the first that is behind the near plane
 ; or beyond the guard. Returns how many it did, with the edges of the screen
 ; that all of those are beyond, as OUT_ bits, from bit 8. The numbers are those
-; of view.h and screen.h, which render3d.c checks.
+; of view.h and screen.h, which points.h checks.
 points_pixels
         LDR     ip, [sp]
         STMFD   sp!, {r4-r8, lr}

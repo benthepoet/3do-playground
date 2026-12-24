@@ -15,6 +15,10 @@
 #include "platform/log.h"
 #include "platform/points.h"
 
+#if RENDER_MAX_POINTS > POINTS_MOST
+#error points.c and points.s take fewer points
+#endif
+
 #define PIXEL_WORDS 2 /* a cel's row is never shorter */
 #define PIXC_AS_IS  0x1F001F00
 

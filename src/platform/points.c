@@ -3,11 +3,7 @@
 
 #ifdef DEBUG
 
-#include "string.h"
-
 #include "platform/log.h"
-
-#define MOST 64
 
 void points_check_place(const s32 *to, const int *from, int count,
                         const int by[3])
@@ -53,18 +49,22 @@ void points_check_pixels(int result, const s32 *from, const int *to_x,
                          const int *to_y, int count,
                          const unsigned char *outside)
 {
-    int x[MOST];
-    int y[MOST];
-    unsigned char out[MOST];
+    int x[POINTS_MOST];
+    int y[POINTS_MOST];
+    unsigned char out[POINTS_MOST];
     int n;
+    int i;
 
-    if (count > MOST)
-        count = MOST;
     n = pixels(from, x, y, count, out);
-    if (n != result || memcmp(x, to_x, (n & 0xFF) * sizeof(int)) != 0
-        || memcmp(y, to_y, (n & 0xFF) * sizeof(int)) != 0
-        || memcmp(out, outside, (size_t)(n & 0xFF)) != 0)
-        kprintf(LOG "points_pixels is wrong: %x for %x\n", result, n);
+    if (n != result) {
+        kprintf(LOG "points_pixels gave %x, not %x\n", result, n);
+        return;
+    }
+    for (i = 0; i < (n & 0xFF); i++)
+        if (to_x[i] != x[i] || to_y[i] != y[i] || outside[i] != out[i]) {
+            kprintf(LOG "points_pixels is wrong at %d\n", i);
+            return;
+        }
 }
 
 #endif
