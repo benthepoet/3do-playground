@@ -186,6 +186,65 @@ static void need_turned(void)
     have_turned = 1;
 }
 
+/* These two run for every point of a scene, so they keep to locals and walk
+ * with pointers: an access to a global array costs a load or two more. */
+static void place(const int (*points)[3], int count, const int o[3])
+{
+    const int *from = points[0];
+    s32 *to = placed[0];
+    int x = o[0];
+    int y = o[1];
+    int z = o[2];
+
+    do {
+        to[0] = (s32)from[0] + x;
+        to[1] = (s32)from[1] + y;
+        to[2] = (s32)from[2] + z;
+        from += 3;
+        to += 3;
+    } while (--count > 0);
+}
+
+/* The matrix call checks nothing. Behind the eye its x and y mean nothing. In
+ * front they can't have wrapped: that takes |x| over 163 at the near plane,
+ * and points are within 120. Returns 1 if every point is good. */
+static int find_pixels(int count)
+{
+    const s32 *p = projected[0];
+    int *sx = screen_x;
+    int *sy = screen_y;
+    int all = 1;
+    int i;
+    int x;
+    int y;
+    int out;
+
+    for (i = 0; i < count; i++, p += 3) {
+        x = (int)(p[0] >> 16);
+        y = (int)(p[1] >> 16);
+        if (p[2] < VIEW_NEAR
+            || (unsigned int)(x + VIEW_GUARD_PIXELS) > 2 * VIEW_GUARD_PIXELS
+            || (unsigned int)(y + VIEW_GUARD_PIXELS)
+                   > 2 * VIEW_GUARD_PIXELS) {
+            good[i] = 0;
+            all = 0;
+            continue;
+        }
+        x = SCREEN_W / 2 + x;
+        y = SCREEN_H / 2 - y;
+        sx[i] = x;
+        sy[i] = y;
+        good[i] = 1;
+        out = 0;
+        if ((unsigned int)x >= SCREEN_W)
+            out = x < 0 ? OUT_LEFT : OUT_RIGHT;
+        if ((unsigned int)y >= SCREEN_H)
+            out |= y < 0 ? OUT_TOP : OUT_BOTTOM;
+        outside[i] = (unsigned char)out;
+    }
+    return all;
+}
+
 void render_points(const int (*points)[3], int count, const int pos[3],
                    int axes[3][3])
 {
@@ -195,8 +254,6 @@ void render_points(const int (*points)[3], int count, const int pos[3],
     int o[3];
     int i;
     int j;
-    int x;
-    int y;
 
     /* The matrix call runs on through memory if it is given a count of 0. */
     if (count < 1 || count > RENDER_MAX_POINTS)
@@ -219,11 +276,7 @@ void render_points(const int (*points)[3], int count, const int pos[3],
         MulMat33Mat33_F16(turn, object, view);
         job.mat = &turn;
     }
-    for (i = 0; i < count; i++) {
-        placed[i][0] = (s32)points[i][0] + o[0];
-        placed[i][1] = (s32)points[i][1] + o[1];
-        placed[i][2] = (s32)points[i][2] + o[2];
-    }
+    place(points, count, o);
     placed_by = job.mat;
     placed_count = count;
     have_turned = 0;
@@ -233,32 +286,7 @@ void render_points(const int (*points)[3], int count, const int pos[3],
     job.count = count;
     MulManyVec3Mat33DivZ_F16(&job);
 
-    /* The call checks nothing. Behind the eye its x and y mean nothing. In
-     * front they can't have wrapped: that takes |x| over 163 at the near
-     * plane, and points are within 120. */
-    all_good = 1;
-    for (i = 0; i < count; i++) {
-        good[i] = 0;
-        if (projected[i][2] >= VIEW_NEAR) {
-            x = (int)(projected[i][0] >> 16);
-            y = (int)(projected[i][1] >> 16);
-            if (x >= -VIEW_GUARD_PIXELS && x <= VIEW_GUARD_PIXELS
-                && y >= -VIEW_GUARD_PIXELS && y <= VIEW_GUARD_PIXELS) {
-                screen_x[i] = SCREEN_W / 2 + x;
-                screen_y[i] = SCREEN_H / 2 - y;
-                good[i] = 1;
-                x = screen_x[i];
-                y = screen_y[i];
-                outside[i] = (unsigned char)((x < 0 ? OUT_LEFT : 0)
-                                             | (x >= SCREEN_W ? OUT_RIGHT : 0)
-                                             | (y < 0 ? OUT_TOP : 0)
-                                             | (y >= SCREEN_H ? OUT_BOTTOM
-                                                              : 0));
-            }
-        }
-        if (!good[i])
-            all_good = 0;
-    }
+    all_good = find_pixels(count);
     if (all_good)
         return;
     need_turned();
@@ -396,6 +424,62 @@ void render_paint(unsigned int rgb15)
 
     for (i = cel_unpainted; i < cel_count; i++)
         cel_pixels[i * PIXEL_WORDS] = (u32)rgb15 << 16; /* the left one */
+}
+
+int render_bent_face(const unsigned char corners[4])
+{
+    int x[4];
+    int y[4];
+    int i;
+    int v;
+
+    if (outside[corners[0]] & outside[corners[1]] & outside[corners[2]]
+        & outside[corners[3]])
+        return 0;
+    for (i = 0; i < 4; i++) {
+        v = corners[i];
+        if (!good[v]) /* cutting it culls its parts one by one */
+            return render_face(corners);
+        x[i] = screen_x[v];
+        y[i] = screen_y[v];
+    }
+    cel_unpainted = cel_count;
+    if (view_area2(x, y) > 0) {
+        add_quad(x, y);
+        return cel_count > cel_unpainted;
+    }
+    /* Two triangles. add_quad drops one that is turned away. */
+    v = x[3];
+    i = y[3];
+    x[3] = x[2];
+    y[3] = y[2];
+    add_quad(x, y);
+    x[1] = x[2];
+    y[1] = y[2];
+    x[2] = x[3] = v;
+    y[2] = y[3] = i;
+    add_quad(x, y);
+    return cel_count > cel_unpainted;
+}
+
+int render_band(int top, int bottom)
+{
+    int x[4];
+    int y[4];
+
+    if (top < 0)
+        top = 0;
+    if (bottom > SCREEN_H)
+        bottom = SCREEN_H;
+    if (top >= bottom)
+        return 0;
+    x[0] = x[3] = 0;
+    x[1] = x[2] = SCREEN_W;
+    y[0] = y[1] = top;
+    y[2] = y[3] = bottom;
+    cel_unpainted = cel_count;
+    add_quad(x, y);
+    return cel_count > cel_unpainted;
 }
 
 /* The greatest distance between any two. */

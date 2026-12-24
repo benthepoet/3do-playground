@@ -16,7 +16,7 @@
  * There is no depth buffer. A later face covers an earlier one. Positions
  * are 16.16, and no point may be 120 units or more from the eye. */
 
-#define RENDER_MAX_POINTS 49 /* in one render_points */
+#define RENDER_MAX_POINTS 64 /* in one render_points */
 
 /* max_cels: a face takes one, and up to four where the near
  * plane or the guard, far outside the screen, cuts it. */
@@ -40,6 +40,17 @@ void render_points(const int (*points)[3], int count, const int pos[3],
  * nobody works out the shade of a face that doesn't show. */
 int render_face(const unsigned char corners[4]);
 void render_paint(unsigned int rgb15);
+
+/* render_face for four corners that needn't lie in one plane, such as a cell
+ * of a height map. Seen from nearly along it, as on the crest of a hill, it can
+ * be turned away as a whole while half of it still shows. This draws that
+ * half, where render_face would leave a hole. */
+int render_bent_face(const unsigned char corners[4]);
+
+/* Add a band across the whole screen, from row top to the one before bottom,
+ * for a sky or a sea. Rows outside the screen are left out. Returns 0 if none
+ * is left. Otherwise give it a colour with render_paint. */
+int render_band(int top, int bottom);
 
 /* Add a face with a picture, whose top left is at the first corner. shade is
  * from shade_eighths. The texture must be in memory for cels, and stay there

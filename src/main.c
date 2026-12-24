@@ -18,7 +18,8 @@ static const Experiment *const experiments[] = {
     &moving_square,
     &flat_3d,
     &textured_3d,
-    &collision_3d
+    &collision_3d,
+    &island_3d
 };
 
 #define EXPERIMENTS ((int)(sizeof(experiments) / sizeof(experiments[0])))

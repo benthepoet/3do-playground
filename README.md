@@ -83,6 +83,13 @@ You can fly through a crate. What is closest to the eye then turns blocky, and a
 | C with P | Turn a sixteenth of a circle |
 | X | Show or hide the time a frame takes, as above |
 
+**3D island.** A green island with a mountain, trees and a beach, and the sea around it. The camera and its buttons are those of the flat-shaded experiment, and it stays above the ground. These differ:
+
+| Button | What it does |
+| --- | --- |
+| P | Stop the waves, or start them |
+| C with P | Turn the camera a sixteenth of a circle |
+
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 
 ## Adding an experiment

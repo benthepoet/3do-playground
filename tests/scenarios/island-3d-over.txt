@@ -1,0 +1,48 @@
+# Fly low, straight at the mountain and across the island. The ground lifts the
+# camera, or it would still be 3 up at the far side.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 700:5:a
+press 800:5:x
+press 820:5:p
+press 850:80:b
+press 950:500:up
+press 1470:5:p
+press 1480:5:p
+# Sink to the sea, and look out over the waves. Turn round by exact steps, and
+# look back at the shaded side. The two stops and the turn are exact, so the
+# pictures don't depend on the frame rate.
+press 1500:120:b
+shot 1650 waves
+press 1670:250:c
+press 1680:5:p
+press 1705:5:p
+press 1730:5:p
+press 1755:5:p
+press 1780:5:p
+press 1805:5:p
+press 1830:5:p
+press 1855:5:p
+shot 1900 behind
+press 1940:5:p
+
+expect game: menu
+expect game: open 3D island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: waves 1
+expect game: camera 0 17 42
+expect game: waves 0
+expect game: camera 0 17 42
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048
+expect game: waves 1
+expect game: camera 0 3 42
