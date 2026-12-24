@@ -65,11 +65,45 @@ int island_ground(const Island *island, int x, int z);
 /* ISLAND_DEEP outside the grid. */
 int island_kind(const Island *island, int x, int z);
 
+/* The same land with half as many cells to a side, each twice as long, to draw
+ * from far off. Such a cell has the look of the four that it covers, and to has
+ * no trees: they stand where they did. to is only for its arrays: the calls
+ * here that take a place are for cells of the usual size. */
+void island_coarsen(Island *to, const Island *from, int *memory);
+
+/* The coarse ground's height in the middle of a cell of the detailed grid. */
+int island_coarse_ground(const Island *coarse, int row, int col);
+
+/* The most that the coarse ground is above or below the detailed one, 16.16,
+ * in a square of cells of the detailed grid. All three are even. */
+int island_rough(const Island *island, int row, int col, int cells);
+
+/* How far off, in units, a square of cells may be drawn coarse: from
+ * COARSE_FROM, or farther where the ground would move by more than
+ * COARSE_PIXELS on the screen, or where a shore would, by a whole cell. */
+#define COARSE_FROM   28
+#define COARSE_SHORE  40
+#define COARSE_PIXELS 8
+int island_coarse_from(const Island *island, int row, int col, int cells);
+
+/* Coarse ground lacks every other point along an edge. So that a detailed
+ * square of cells leaves no holes beside it, this puts such points of its own
+ * halfway between their neighbours, on the edges that edges names, and back on
+ * the ground on the others. points has those of the square's cells first, row
+ * by row, 16.16. */
+#define EDGE_ROW    1 /* the one with the smallest row */
+#define EDGE_ROW_UP 2
+#define EDGE_COL    4
+#define EDGE_COL_UP 8
+void island_bend(const Island *island, int row, int col, int cells, int edges,
+                 int (*points)[3]);
+
 /* A ball around what there is to draw in a square of cells, each side cells
  * long, with tall above the ground wherever a tree stands. Sets its middle and
- * returns its radius, 16.16, or 0 if there is only deep sea. */
-int island_ball(const Island *island, int row, int col, int cells, int tall,
-                int middle[3]);
+ * returns its radius, 16.16, or 0 if there is only deep sea. coarse is the
+ * same land coarsened, which the ball holds too, or NULL. */
+int island_ball(const Island *island, const Island *coarse, int row, int col,
+                int cells, int tall, int middle[3]);
 
 /* An order to draw count strips in, each size wide and the first starting at
  * lo: from both ends towards the one with the eye, or nearest to it. Rows

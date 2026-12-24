@@ -45,6 +45,10 @@
 #define TREE_POINTS  5
 #define CARD_POINTS  2 /* a tree as a card */
 
+/* A block far off in the overworld is COARSE cells a side, twice as long. */
+#define COARSE       (BLOCK / 2)
+#define COARSE_SIDE  (COARSE + 1)
+
 #define TREE_TALL FIX(3)
 #define TREE_WIDE (FIX_ONE * 5 / 4) /* half: inside its cell */
 #define TREE_LIT  RGB15(4, 17, 5)
@@ -104,15 +108,23 @@ static const int origin[3] = { 0, 0, 0 };
 typedef struct Ball { /* around what there is to draw in a block */
     int middle[3];
     int radius; /* 0 if there is only deep sea */
+    int coarse; /* from here on, the square of the distance in units from the
+                 * eye to the middle, on the level */
 } Ball;
 
 typedef struct Block {
     int row; /* which one has this place; -1 for none */
     int col;
+    int coarse;
+    int bent;  /* the edges that meet a coarse block: EDGE_ bits */
     int count; /* of the points */
     unsigned char trees[BLOCK][BLOCK]; /* the first point, or 0 */
     int points[RENDER_MAX_POINTS][3];
 } Block;
+
+/* What draw_island finds out about a block, as bits. */
+#define SHOWN   1
+#define FAR_OFF 2
 
 /* By ISLAND_SAND and so on, up to ISLAND_WATER. */
 static void (*const makers[ISLAND_WATER])(Texture *) = {
@@ -149,7 +161,8 @@ static const World large_world = {
 
 static const World *world;
 static Island island;
-static int *map; /* the island's memory */
+static Island coarse_island; /* only in the overworld */
+static int *map; /* the memory of both */
 static Ball *balls; /* one for each block, row by row */
 static int block_rows; /* of the whole grid, and as many columns */
 static Texture *pictures; /* PICTURES of them, or NULL: flat colours */
@@ -166,15 +179,14 @@ static int phase; /* of the waves */
 static int was_dropped;
 
 /* The top, then the foot, clockwise from above, or its middle for a card. n is
- * the first point. */
-static void place_tree(int (*points)[3], int n, int row, int col)
+ * the first point, and y the ground. */
+static void place_tree(int (*points)[3], int n, int row, int col, int y)
 {
     static const int around[4][2] = {
         { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 }
     };
     int x = FIX(col * ISLAND_CELL - island.half) + FIX(ISLAND_CELL) / 2;
     int z = FIX(row * ISLAND_CELL - island.half) + FIX(ISLAND_CELL) / 2;
-    int y = island_ground(&island, x, z);
     int i;
 
     points[n][0] = x;
@@ -194,6 +206,42 @@ static void place_tree(int (*points)[3], int n, int row, int col)
     }
 }
 
+static void set_point(int point[3], const Island *from, int row, int col,
+                      int cell)
+{
+    point[0] = FIX(col * cell - from->half);
+    point[1] = from->height[row * (from->cells + 1) + col];
+    point[2] = FIX(row * cell - from->half);
+}
+
+/* The points of a coarse block, whose trees stand on its own ground. */
+static void make_coarse_block(Block *b, int block_row, int block_col)
+{
+    int n = 0;
+    int i;
+    int j;
+    int row;
+    int col;
+
+    for (i = 0; i < COARSE_SIDE; i++)
+        for (j = 0; j < COARSE_SIDE; j++)
+            set_point(b->points[n++], &coarse_island, block_row * COARSE + i,
+                      block_col * COARSE + j, 2 * ISLAND_CELL);
+    for (i = 0; i < BLOCK; i++)
+        for (j = 0; j < BLOCK; j++) {
+            row = block_row * BLOCK + i;
+            col = block_col * BLOCK + j;
+            b->trees[i][j] = 0;
+            if (!island.tree[row * island.cells + col])
+                continue;
+            place_tree(b->points, n, row, col,
+                       island_coarse_ground(&coarse_island, row, col));
+            b->trees[i][j] = (unsigned char)n;
+            n += CARD_POINTS;
+        }
+    b->count = n;
+}
+
 static void make_block(Block *b, int block_row, int block_col)
 {
     int first_row = block_row * BLOCK;
@@ -202,14 +250,13 @@ static void make_block(Block *b, int block_row, int block_col)
     int n = 0;
     int i;
     int j;
+    int x;
+    int z;
 
     for (i = 0; i < BLOCK_SIDE; i++)
         for (j = 0; j < BLOCK_SIDE; j++) {
-            b->points[n][0] = FIX((first_col + j) * ISLAND_CELL - island.half);
-            b->points[n][1] = island.height[(first_row + i)
-                                                * (island.cells + 1)
-                                            + first_col + j];
-            b->points[n][2] = FIX((first_row + i) * ISLAND_CELL - island.half);
+            set_point(b->points[n], &island, first_row + i, first_col + j,
+                      ISLAND_CELL);
             n++;
         }
     for (i = 0; i < BLOCK; i++)
@@ -221,22 +268,31 @@ static void make_block(Block *b, int block_row, int block_col)
                 /* Scenarios fail on a line that they don't expect. */
                 kprintf(LOG "no room for a tree\n");
             } else {
-                place_tree(b->points, n, first_row + i, first_col + j);
+                x = b->points[i * BLOCK_SIDE + j][0] + FIX(ISLAND_CELL) / 2;
+                z = b->points[i * BLOCK_SIDE + j][2] + FIX(ISLAND_CELL) / 2;
+                place_tree(b->points, n, first_row + i, first_col + j,
+                           island_ground(&island, x, z));
                 b->trees[i][j] = (unsigned char)n;
                 n += tree_points;
             }
         }
-    b->row = block_row;
-    b->col = block_col;
     b->count = n;
 }
 
-static const Block *get_block(int block_row, int block_col)
+static Block *get_block(int block_row, int block_col, int coarse)
 {
     Block *b = &blocks[NEAR_PLACE(block_row, block_col)];
 
-    if (b->row != block_row || b->col != block_col)
+    if (b->row == block_row && b->col == block_col && b->coarse == coarse)
+        return b;
+    if (coarse)
+        make_coarse_block(b, block_row, block_col);
+    else
         make_block(b, block_row, block_col);
+    b->row = block_row;
+    b->col = block_col;
+    b->coarse = coarse;
+    b->bent = 0;
     return b;
 }
 
@@ -251,13 +307,21 @@ static void forget_blocks(void)
 static void make_balls(void)
 {
     Ball *b = balls;
+    int away;
     int i;
     int j;
 
     for (i = 0; i < block_rows; i++)
         for (j = 0; j < block_rows; j++) {
-            b->radius = island_ball(&island, i * BLOCK, j * BLOCK, BLOCK,
-                                    TREE_TALL, b->middle);
+            b->radius = island_ball(&island,
+                                    world->far ? &coarse_island : NULL,
+                                    i * BLOCK, j * BLOCK, BLOCK, TREE_TALL,
+                                    b->middle);
+            if (world->far) {
+                away = island_coarse_from(&island, i * BLOCK, j * BLOCK,
+                                          BLOCK);
+                b->coarse = away * away;
+            }
             b++;
         }
 }
@@ -277,8 +341,11 @@ static s32 balls_size(void)
 static s32 map_size(void)
 {
     s32 cells = world->cells;
+    s32 size = ISLAND_BYTES(cells);
 
-    return ISLAND_BYTES(cells);
+    if (world->far)
+        size += ISLAND_BYTES(cells / 2);
+    return size;
 }
 
 static s32 pictures_size(void)
@@ -313,6 +380,16 @@ static void make_faded(void)
 
 /* A cell seen nearly edge-on is drawn plain, so give it the colour that its
  * picture has on average. */
+static void average_colours(Island *of, const unsigned int *average)
+{
+    int i;
+
+    for (i = 0; i < of->cells * of->cells; i++)
+        if (of->kind[i] != ISLAND_DEEP)
+            of->colour[i] = (unsigned short)shade_colour(
+                average[of->ground[i]], of->shade[i] * (FIX_ONE / 8));
+}
+
 static void make_pictures(void)
 {
     unsigned int average[ISLAND_GROUNDS];
@@ -324,10 +401,9 @@ static void make_pictures(void)
     texture_tree(&pictures[PICTURE_TREE]);
     for (i = 0; i < ISLAND_GROUNDS; i++)
         average[i] = texture_average(&pictures[i], SEA_FAR);
-    for (i = 0; i < island.cells * island.cells; i++)
-        if (island.kind[i] != ISLAND_DEEP)
-            island.colour[i] = (unsigned short)shade_colour(
-                average[island.ground[i]], island.shade[i] * (FIX_ONE / 8));
+    average_colours(&island, average);
+    if (world->far)
+        average_colours(&coarse_island, average);
 }
 
 static void island_close(void)
@@ -373,6 +449,9 @@ static Err open_island(const World *which, int with_pictures)
         return NOMEM;
     }
     island_make(&island, world->cells, map, world->shape, to_light);
+    if (world->far)
+        island_coarsen(&coarse_island, &island,
+                       map + ISLAND_BYTES(world->cells) / 4);
     if (with_pictures) {
         make_pictures();
         make_faded();
@@ -553,11 +632,81 @@ static void draw_cell(int first, int cell)
                             island.shade[cell], island.colour[cell]);
 }
 
-static void draw_block(int block_row, int block_col)
+/* The trees in the four small cells of a coarse one, whose first is at row and
+ * col in the block, the farthest first. */
+static void draw_coarse_trees(const Block *b, int row, int col, int row_first,
+                              int col_first)
+{
+    int i;
+    int n;
+
+    for (i = 0; i < 4; i++) {
+        n = b->trees[row + ((i >> 1) ^ row_first)][col + ((i & 1) ^ col_first)];
+        if (n != 0)
+            draw_tree(n);
+    }
+}
+
+static void draw_coarse_block(int block_row, int block_col)
+{
+    int rows[COARSE];
+    int cols[COARSE];
+    const Block *b = get_block(block_row, block_col, 1);
+    int first_cell = (block_row * coarse_island.cells + block_col) * COARSE;
+    const int *corner;
+    int cell;
+    int i;
+    int j;
+    int first;
+
+    if (!render_points((const int (*)[3])b->points, b->count, origin, NULL))
+        return;
+    strips_order(rows, COARSE, b->points[0][2], FIX(2 * ISLAND_CELL),
+                 camera.pos[2]);
+    strips_order(cols, COARSE, b->points[0][0], FIX(2 * ISLAND_CELL),
+                 camera.pos[0]);
+    for (i = 0; i < COARSE; i++)
+        for (j = 0; j < COARSE; j++) {
+            cell = first_cell + rows[i] * coarse_island.cells + cols[j];
+            if (coarse_island.kind[cell] == ISLAND_DEEP)
+                continue;
+            first = rows[i] * COARSE_SIDE + cols[j];
+            render_grid_picture(first, COARSE_SIDE,
+                                &pictures[coarse_island.ground[cell]],
+                                coarse_island.shade[cell],
+                                coarse_island.colour[cell]);
+            corner = b->points[first];
+            draw_coarse_trees(b, rows[i] * 2, cols[j] * 2,
+                              camera.pos[2] < corner[2] + FIX(ISLAND_CELL),
+                              camera.pos[0] < corner[0] + FIX(ISLAND_CELL));
+        }
+}
+
+#ifdef DEBUG
+/* Log it if a block's points aren't what they would be if it were made now. A
+ * scenario fails on a line that it doesn't expect. */
+static void check_block(const Block *b, int edges)
+{
+    static Block fresh;
+    int i;
+
+    make_block(&fresh, b->row, b->col);
+    if (edges)
+        island_bend(&island, b->row * BLOCK, b->col * BLOCK, BLOCK, edges,
+                    fresh.points);
+    for (i = 0; i < BLOCK_POINTS; i++)
+        if (b->points[i][1] != fresh.points[i][1]) {
+            kprintf(LOG "block %d %d is wrong at %d\n", b->row, b->col, i);
+            return;
+        }
+}
+#endif
+
+static void draw_block(int block_row, int block_col, int edges)
 {
     int rows[BLOCK];
     int cols[BLOCK];
-    const Block *b = get_block(block_row, block_col);
+    Block *b = get_block(block_row, block_col, 0);
     int first_cell = (block_row * island.cells + block_col) * BLOCK;
     int cell;
     int i;
@@ -565,6 +714,14 @@ static void draw_block(int block_row, int block_col)
     int row;
     int col;
 
+    if (b->bent != edges) {
+        island_bend(&island, block_row * BLOCK, block_col * BLOCK, BLOCK,
+                    edges, b->points);
+        b->bent = edges;
+    }
+#ifdef DEBUG
+    check_block(b, edges);
+#endif
     if (!render_points((const int (*)[3])b->points, b->count, origin, NULL))
         return;
     strips_order(rows, BLOCK, b->points[0][2], FIX(ISLAND_CELL),
@@ -596,31 +753,71 @@ static int near_blocks(int axes[3][3], int axis, int far, int *first)
                           BLOCK_UNITS, block_rows, first);
 }
 
+static int look_at(const Ball *b, int far)
+{
+    int how = 0;
+    int depth;
+    int x;
+    int z;
+
+    if (b->radius == 0)
+        return 0;
+    if (world->far) {
+        /* By the distance, not the depth, and in view or not, or the ground
+         * would change as the camera turns. */
+        x = (b->middle[0] - camera.pos[0]) >> 16;
+        z = (b->middle[2] - camera.pos[2]) >> 16;
+        if (x * x + z * z >= b->coarse)
+            how = FAR_OFF;
+    }
+    if (render_sees(b->middle, b->radius, &depth)
+        && (!far || depth - b->radius < far))
+        how |= SHOWN;
+    return how;
+}
+
 static void draw_island(int axes[3][3])
 {
+    /* With a border, so that every block has neighbours. */
+    unsigned char how[NEAR + 2][NEAR + 2];
+    unsigned char *h;
     int rows[NEAR];
     int cols[NEAR];
-    const Ball *b;
     int first_row;
     int first_col;
     int far = fog ? fog : world->far;
     int row_count = near_blocks(axes, 2, far, &first_row);
     int col_count = near_blocks(axes, 0, far, &first_col);
-    int depth;
+    int edges;
     int i;
     int j;
 
+    memset(how, 0, sizeof(how));
+    for (i = 0; i < row_count; i++)
+        for (j = 0; j < col_count; j++)
+            how[i + 1][j + 1] = (unsigned char)look_at(
+                &balls[(first_row + i) * block_rows + first_col + j], far);
     strips_order(rows, row_count, FIX(first_row * BLOCK_UNITS - island.half),
                  FIX(BLOCK_UNITS), camera.pos[2]);
     strips_order(cols, col_count, FIX(first_col * BLOCK_UNITS - island.half),
                  FIX(BLOCK_UNITS), camera.pos[0]);
     for (i = 0; i < row_count; i++)
         for (j = 0; j < col_count; j++) {
-            b = &balls[(first_row + rows[i]) * block_rows + first_col
-                       + cols[j]];
-            if (b->radius > 0 && render_sees(b->middle, b->radius, &depth)
-                && (!far || depth - b->radius < far))
-                draw_block(first_row + rows[i], first_col + cols[j]);
+            h = &how[rows[i] + 1][cols[j] + 1];
+            if (*h == (SHOWN | FAR_OFF)) {
+                draw_coarse_block(first_row + rows[i], first_col + cols[j]);
+            } else if (*h == SHOWN) {
+                edges = 0;
+                if (h[-(NEAR + 2)] & FAR_OFF)
+                    edges |= EDGE_ROW;
+                if (h[NEAR + 2] & FAR_OFF)
+                    edges |= EDGE_ROW_UP;
+                if (h[-1] & FAR_OFF)
+                    edges |= EDGE_COL;
+                if (h[1] & FAR_OFF)
+                    edges |= EDGE_COL_UP;
+                draw_block(first_row + rows[i], first_col + cols[j], edges);
+            }
         }
 }
 
