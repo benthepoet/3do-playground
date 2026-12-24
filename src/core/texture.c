@@ -408,13 +408,13 @@ void texture_ripple(Texture *t, int phase)
 {
     /* From the brightest to the darkest, half way round, with no sharp step,
      * so that no lines show. The dark ones lie between the others and the open
-     * sea. */
+     * sea as it is at about 40 units, so that they leave no rim there. */
     static const unsigned short light[LIGHT / 2 + 1] = {
         RGB15(11, 24, 28), RGB15(10, 23, 27), RGB15(9, 21, 27),
-        RGB15(7, 19, 26), RGB15(6, 17, 25), RGB15(5, 16, 24)
+        RGB15(8, 20, 26), RGB15(7, 19, 26), RGB15(7, 18, 25)
     };
     static const unsigned short dark[DARK / 2 + 1] = {
-        RGB15(7, 17, 25), RGB15(6, 15, 24), RGB15(5, 13, 22)
+        RGB15(8, 18, 26), RGB15(7, 17, 25), RGB15(6, 16, 25)
     };
     int turn = (phase & ANGLE_MASK) * LIGHT / ANGLE_FULL;
     int away;
