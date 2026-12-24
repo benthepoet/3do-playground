@@ -1,0 +1,238 @@
+#include "core/island.h"
+
+#include "core/fix.h"
+#include "core/rotate.h"
+#include "core/screen.h"
+#include "core/shade.h"
+#include "core/view.h"
+
+#define SAND  RGB15(28, 25, 15)
+#define GRASS RGB15(11, 24, 7)
+#define WOODS RGB15(9, 21, 7)
+#define ROCK  RGB15(18, 17, 15)
+#define REEF  RGB15(9, 23, 25)
+
+/* 0 to 255, the same every time, with no pattern that shows. */
+static int scatter(int a, int b)
+{
+    unsigned int n = (unsigned int)(a * 113 + b * 271 + 97);
+
+    n = n * n + (n >> 4) * 1031;
+    return (int)(n >> 9 & 255);
+}
+
+/* A smooth hill: tall at its middle, and 0 from radius on. 16.16. */
+static int hill(int x, int z, int radius, int tall)
+{
+    int left = radius * radius - x * x - z * z;
+    int k;
+
+    if (left <= 0)
+        return 0;
+    k = fix_ratio(left, radius * radius);
+    return fix_mul(fix_mul(k, k), FIX(tall));
+}
+
+/* The ground at a grid point, in units, with the sea bed below 0. */
+static int raw_height(int x, int z)
+{
+    /* A low dome with an uneven shore, two hills, and a bay cut out of the
+     * side where the camera starts. */
+    int h = FIX(6) - (x * x + z * z) * (FIX(6) / (31 * 31));
+
+    h += angle_sin(x * 110 + 500) * 2 + angle_sin(z * 130 + x * 40) * 2;
+    h += hill(x + 7, z - 7, 20, 8);
+    h += hill(x - 14, z - 2, 13, 4);
+    h -= hill(x - 5, z + 27, 15, 9);
+    return h;
+}
+
+/* Rounded down. For numbers under 2^30. */
+static int root(int n)
+{
+    int r = 0;
+    int bit;
+
+    for (bit = 1 << 14; bit > 0; bit >>= 1)
+        if ((r + bit) * (r + bit) <= n)
+            r += bit;
+    return r;
+}
+
+static int signed_ratio(int num, int den)
+{
+    return num < 0 ? -fix_ratio(-num, den) : fix_ratio(num, den);
+}
+
+/* How much light a cell gets. Its four corners needn't lie in one plane, so
+ * this takes the average slope along each axis. */
+static int cell_light(int a, int b, int c, int d, const int to_light[3],
+                      int *steep)
+{
+    int normal[3];
+    int gx = ((b + d) - (a + c)) / (2 * ISLAND_CELL);
+    int gz = ((c + d) - (a + b)) / (2 * ISLAND_CELL);
+    int length; /* of (-gx, 1, -gz), 16.16 */
+
+    *steep = (gx < 0 ? -gx : gx) + (gz < 0 ? -gz : gz);
+    length = root(FIX_ONE + fix_mul(gx, gx) + fix_mul(gz, gz)) << 8;
+    normal[0] = signed_ratio(-gx, length);
+    normal[1] = fix_ratio(FIX_ONE, length);
+    normal[2] = signed_ratio(-gz, length);
+    return shade_light(normal, to_light);
+}
+
+static void make_cell(Island *island, int row, int col, const int to_light[3])
+{
+    int a = island->height[row][col];
+    int b = island->height[row][col + 1];
+    int c = island->height[row + 1][col];
+    int d = island->height[row + 1][col + 1];
+    int middle = (a + b + c + d) >> 2;
+    int chance = scatter(row, col);
+    int steep;
+    int light = cell_light(a, b, c, d, to_light, &steep);
+    unsigned int colour;
+
+    island->tree[row][col] = 0;
+    if (middle == 0) {
+        island->kind[row][col] = ISLAND_DEEP;
+        return;
+    }
+    island->kind[row][col] = ISLAND_LAND;
+    if (middle < FIX(1) + FIX_ONE / 4) {
+        colour = SAND;
+    } else if (steep > FIX_ONE * 3 / 2 || middle > FIX(12)) {
+        colour = ROCK;
+    } else {
+        colour = chance & 1 ? GRASS : WOODS;
+        if (middle > FIX(2) && middle < FIX(9) && steep < FIX_ONE * 3 / 4
+            && chance < 110)
+            island->tree[row][col] = 1;
+    }
+    /* A little lighter or darker, so that the grid's cells show. */
+    light -= (chance >> 1 & 7) << 10;
+    light += (FIX_ONE - light) >> 2; /* the sea and sky light up the shade */
+    island->colour[row][col] = (unsigned short)shade_colour(colour, light);
+}
+
+/* Sea next to land, corners included. */
+static void make_shallows(Island *island)
+{
+    int row;
+    int col;
+    int i;
+    int j;
+
+    for (row = 1; row < ISLAND_CELLS - 1; row++)
+        for (col = 1; col < ISLAND_CELLS - 1; col++) {
+            if (island->kind[row][col] != ISLAND_DEEP)
+                continue;
+            for (i = -1; i <= 1; i++)
+                for (j = -1; j <= 1; j++)
+                    if (island->kind[row + i][col + j] == ISLAND_LAND)
+                        island->kind[row][col] = ISLAND_SHALLOW;
+            island->colour[row][col] = REEF;
+        }
+}
+
+void island_make(Island *island, const int to_light[3])
+{
+    int row;
+    int col;
+    int h;
+
+    for (row = 0; row < ISLAND_SIDE; row++)
+        for (col = 0; col < ISLAND_SIDE; col++) {
+            h = raw_height(col * ISLAND_CELL - ISLAND_HALF,
+                           row * ISLAND_CELL - ISLAND_HALF);
+            /* Two cells of sea all round: one for the shallows, and one so
+             * that the grid's edge never shows. */
+            if (h < 0 || row < 3 || row > ISLAND_CELLS - 3 || col < 3
+                || col > ISLAND_CELLS - 3)
+                h = 0;
+            island->height[row][col] = h;
+        }
+    for (row = 0; row < ISLAND_CELLS; row++)
+        for (col = 0; col < ISLAND_CELLS; col++)
+            make_cell(island, row, col, to_light);
+    make_shallows(island);
+}
+
+/* The cell along one axis, or -1 outside the grid. */
+static int cell_of(int v)
+{
+    v += FIX(ISLAND_HALF);
+    if (v < 0 || v >= FIX(2 * ISLAND_HALF))
+        return -1;
+    return v / FIX(ISLAND_CELL);
+}
+
+int island_kind(const Island *island, int x, int z)
+{
+    int row = cell_of(z);
+    int col = cell_of(x);
+
+    return row < 0 || col < 0 ? ISLAND_DEEP : island->kind[row][col];
+}
+
+int island_ground(const Island *island, int x, int z)
+{
+    int row = cell_of(z);
+    int col = cell_of(x);
+    int along; /* 0 to 1 across the cell */
+    int up;
+    int near_h;
+    int far_h;
+
+    if (row < 0 || col < 0)
+        return 0;
+    along = (x + FIX(ISLAND_HALF - col * ISLAND_CELL)) / ISLAND_CELL;
+    up = (z + FIX(ISLAND_HALF - row * ISLAND_CELL)) / ISLAND_CELL;
+    near_h = island->height[row][col];
+    near_h += fix_mul(island->height[row][col + 1] - near_h, along);
+    far_h = island->height[row + 1][col];
+    far_h += fix_mul(island->height[row + 1][col + 1] - far_h, along);
+    return near_h + fix_mul(far_h - near_h, up);
+}
+
+void strips_order(int *order, int count, int lo, int size, int eye)
+{
+    int own = 0;
+    int n = 0;
+    int i;
+
+    while (own < count - 1 && eye >= lo + size) {
+        lo += size;
+        own++;
+    }
+    for (i = 0; i < own; i++)
+        order[n++] = i;
+    for (i = count - 1; i >= own; i--)
+        order[n++] = i;
+}
+
+/* At most 200 units down at 1 away, which is 40,000 pixels. */
+#define SEA_ROW_BELOW 65536
+
+int sea_row(int axes[3][3], int height, int distance)
+{
+    int down;  /* the sine of the angle that the eye looks up by */
+    int level; /* its cosine */
+    int y;
+    int z;
+
+    down = axes[2][1];
+    level = axes[1][1];
+    if (distance == 0) {
+        y = -down;
+        z = level;
+    } else {
+        y = -fix_mul(distance, down) - fix_mul(height, level);
+        z = fix_mul(distance, level) - fix_mul(height, down);
+        if (z < VIEW_NEAR) /* looking up, it is below any other row */
+            return SEA_ROW_BELOW;
+    }
+    /* Shifted, so that 200 times 200 units fits. */
+    return SCREEN_H / 2 - (y >> 6) * VIEW_DIST / (z >> 6);
+}

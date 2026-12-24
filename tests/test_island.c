@@ -1,0 +1,161 @@
+/* PC tests for src/core/island.c. */
+#include "check_near.h"
+#include "core/camera.h"
+#include "core/fix.h"
+#include "core/island.h"
+#include "core/rotate.h"
+#include "core/screen.h"
+
+static const int to_light[3] = { -35747, 35747, -41705 };
+
+static Island island;
+
+static int at(int row, int col)
+{
+    return island.height[row][col];
+}
+
+static void test_shape(void)
+{
+    int row;
+    int col;
+    int i;
+    int j;
+    int land = 0;
+    int shallow = 0;
+    int trees = 0;
+    int top = 0;
+    int highest;
+    int near_land;
+
+    for (row = 0; row < ISLAND_CELLS; row++)
+        for (col = 0; col < ISLAND_CELLS; col++) {
+            highest = 0;
+            near_land = 0;
+            for (i = 0; i < 4; i++)
+                if (at(row + (i >> 1), col + (i & 1)) > highest)
+                    highest = at(row + (i >> 1), col + (i & 1));
+            if (highest > top)
+                top = highest;
+            if (highest > 0) {
+                CHECK_EQ(island.kind[row][col], ISLAND_LAND);
+                CHECK_EQ(island.colour[row][col] != 0, 1);
+                land++;
+                if (island.tree[row][col])
+                    trees++;
+                continue;
+            }
+            CHECK_EQ(island.tree[row][col], 0);
+            for (i = -1; i <= 1; i++)
+                for (j = -1; j <= 1; j++)
+                    if (row + i >= 0 && row + i < ISLAND_CELLS && col + j >= 0
+                        && col + j < ISLAND_CELLS
+                        && island.kind[row + i][col + j] == ISLAND_LAND)
+                        near_land = 1;
+            CHECK_EQ(island.kind[row][col],
+                     near_land ? ISLAND_SHALLOW : ISLAND_DEEP);
+            shallow += near_land;
+        }
+    /* Sea all round, and enough land for hills and trees. */
+    for (i = 0; i < ISLAND_CELLS; i++) {
+        CHECK_EQ(island.kind[0][i], ISLAND_DEEP);
+        CHECK_EQ(island.kind[ISLAND_CELLS - 1][i], ISLAND_DEEP);
+        CHECK_EQ(island.kind[i][0], ISLAND_DEEP);
+        CHECK_EQ(island.kind[i][ISLAND_CELLS - 1], ISLAND_DEEP);
+    }
+    CHECK_EQ(land > 100 && shallow > 20 && trees >= 8, 1);
+    /* The camera can pass over the top, 3 above the ground. */
+    CHECK_EQ(top > FIX(9) && top <= FIX(ISLAND_TOP), 1);
+    CHECK_EQ(top + FIX(3) <= CAMERA_HIGH, 1);
+}
+
+static void test_ground(void)
+{
+    int half = FIX(ISLAND_CELL) / 2;
+    int row = ISLAND_CELLS / 2;
+    int col = ISLAND_CELLS / 2;
+    int x = FIX(col * ISLAND_CELL - ISLAND_HALF);
+    int z = FIX(row * ISLAND_CELL - ISLAND_HALF);
+    int sum = at(row, col) + at(row, col + 1) + at(row + 1, col)
+              + at(row + 1, col + 1);
+
+    CHECK_EQ(island_ground(&island, x, z), at(row, col));
+    CHECK_NEAR(island_ground(&island, x + half, z),
+               (at(row, col) + at(row, col + 1)) / 2, 4);
+    CHECK_NEAR(island_ground(&island, x, z + half / 2),
+               (at(row, col) * 3 + at(row + 1, col)) / 4, 4);
+    CHECK_NEAR(island_ground(&island, x + half, z + half), sum / 4, 4);
+    CHECK_EQ(island_kind(&island, x, z), ISLAND_LAND);
+    /* At the edge of the grid and beyond it. */
+    CHECK_EQ(island_ground(&island, FIX(ISLAND_HALF), 0), 0);
+    CHECK_EQ(island_ground(&island, FIX(-ISLAND_HALF) - 1, 0), 0);
+    CHECK_EQ(island_ground(&island, 0, FIX(99)), 0);
+    CHECK_EQ(island_kind(&island, FIX(ISLAND_HALF), 0), ISLAND_DEEP);
+    CHECK_EQ(island_kind(&island, 0, FIX(-ISLAND_HALF)), ISLAND_DEEP);
+}
+
+static void check_order(int eye, int a, int b, int c, int d)
+{
+    int order[4];
+
+    strips_order(order, 4, FIX(-20), FIX(10), eye);
+    CHECK_EQ(order[0], a);
+    CHECK_EQ(order[1], b);
+    CHECK_EQ(order[2], c);
+    CHECK_EQ(order[3], d);
+}
+
+static void test_order(void)
+{
+    check_order(FIX(-90), 3, 2, 1, 0);
+    check_order(FIX(-15), 3, 2, 1, 0);
+    check_order(FIX(-10), 0, 3, 2, 1); /* on the line between two */
+    check_order(FIX(5), 0, 1, 3, 2);
+    check_order(FIX(90), 0, 1, 2, 3);
+}
+
+static void test_sea_row(void)
+{
+    int axes[3][3];
+    int pitch;
+    int last;
+    int row;
+    int i;
+
+    rotate_axes(axes, 700, 0);
+    CHECK_EQ(sea_row(axes, FIX(10), 0), SCREEN_H / 2);
+    /* 10 down at 40 away is 50 pixels at 200 to the screen. */
+    CHECK_NEAR(sea_row(axes, FIX(10), FIX(40)), SCREEN_H / 2 + 50, 1);
+    /* 45 degrees down: straight ahead is as far as it is high. */
+    rotate_axes(axes, 0, -ANGLE_FULL / 8);
+    CHECK_NEAR(sea_row(axes, FIX(10), 0), SCREEN_H / 2 - 200, 1);
+    CHECK_NEAR(sea_row(axes, FIX(10), FIX(10)), SCREEN_H / 2, 1);
+    /* Up: the horizon sinks, by 200 * tan(16.9 degrees). */
+    rotate_axes(axes, 0, 192);
+    CHECK_NEAR(sea_row(axes, FIX(10), 0), SCREEN_H / 2 + 61, 1);
+    rotate_axes(axes, 0, CAMERA_PITCH);
+    /* Not held at the edge, or the haze above it would stay in sight. By
+     * 200 * tan(59.8 degrees). */
+    CHECK_NEAR(sea_row(axes, FIX(10), 0), SCREEN_H / 2 + 343, 2);
+    CHECK_EQ(sea_row(axes, CAMERA_HIGH, FIX(18)) > SCREEN_H, 1);
+    /* Whatever the pitch, nearer is never higher on the screen. */
+    for (pitch = -CAMERA_PITCH; pitch <= CAMERA_PITCH; pitch += 8) {
+        rotate_axes(axes, 0, pitch);
+        last = sea_row(axes, CAMERA_HIGH, 0);
+        for (i = 200; i > 0; i -= 7) {
+            row = sea_row(axes, CAMERA_HIGH, FIX(i));
+            CHECK_EQ(row >= last, 1);
+            last = row;
+        }
+    }
+}
+
+int main(void)
+{
+    island_make(&island, to_light);
+    test_shape();
+    test_ground();
+    test_order();
+    test_sea_row();
+    return check_done("test_island");
+}

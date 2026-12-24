@@ -1,0 +1,31 @@
+# The island from the sea, with the waves stopped. Two of the three shots are
+# one game loop apart, at 60 loops a second or at 30, so they show both screen
+# buffers. The readout is hidden, because its time changes.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 700:5:a
+press 800:5:x
+press 820:5:p
+shot 900 start
+shot 901 start-next
+shot 902 start-third
+# From as high as the camera goes, nearly the whole island shows.
+press 920:120:a
+shot 1080 high
+# Back in the menu, no memory is missing. On a second visit the waves roll.
+press 1200:30:l,r
+press 1210:5:x
+press 1350:5:a
+press 1450:5:p
+
+expect game: menu
+expect game: open 3D island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: closed 3D island, lost 0 bytes
+expect game: menu
+expect game: open 3D island
+expect game: waves 0
+expect game: camera 0 9 -42

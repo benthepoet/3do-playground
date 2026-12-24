@@ -28,5 +28,6 @@ extern const Experiment moving_square;
 extern const Experiment flat_3d;
 extern const Experiment textured_3d;
 extern const Experiment collision_3d;
+extern const Experiment island_3d;
 
 #endif
