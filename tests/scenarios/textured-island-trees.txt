@@ -1,0 +1,25 @@
+# The textured island with its trees as cards, from the start, from as high as
+# the camera goes, and solid again. The waves and ripples are stopped.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 680:5:down
+press 720:5:a
+press 820:5:x
+press 840:5:p
+press 860:60:c
+press 880:5:x
+shot 960 cards
+press 980:120:a
+shot 1140 high
+press 1160:60:c
+press 1180:5:x
+shot 1260 solid
+
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: tree cards 1
+expect game: tree cards 0

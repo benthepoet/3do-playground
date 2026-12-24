@@ -3,7 +3,8 @@
  * in flat colours, and with pictures on the ground.
  *
  * P: stop the waves, or start them; with C, turn the camera a sixteenth of a
- * circle. X: show or hide the time that a frame takes. The rest is in
+ * circle. X: show or hide the time that a frame takes; with C, and with
+ * pictures, change the trees between solid ones and cards. The rest is in
  * core/camera.h. */
 #include "experiments/experiment.h"
 
@@ -39,6 +40,7 @@
 #define BLOCK_POINTS (BLOCK_SIDE * BLOCK_SIDE)
 #define BLOCK_SIZE   (BLOCK * ISLAND_CELL)
 #define TREE_POINTS  5
+#define CARD_POINTS  2 /* a tree as a card */
 
 /* Around the middle of any block: 10 to each side and ISLAND_TOP / 2 up. */
 #define BLOCK_RADIUS FIX(17)
@@ -93,8 +95,13 @@ static void (*const makers[ISLAND_WATER])(Texture *) = {
     texture_sand, texture_grass, texture_woods, texture_rock
 };
 
+/* The grounds, then the tree. */
+#define PICTURE_TREE ISLAND_GROUNDS
+#define PICTURES     (ISLAND_GROUNDS + 1)
+
 static Island island;
-static Texture *pictures; /* ISLAND_GROUNDS of them, or NULL: flat colours */
+static Texture *pictures; /* PICTURES of them, or NULL: flat colours */
+static int cards; /* the trees are cards, not solid */
 static Block *blocks; /* BLOCKS rows of BLOCKS */
 static int wave_points[WAVE_BATCH * 4][3];
 static Camera camera;
@@ -103,7 +110,8 @@ static int rolling;
 static int phase; /* of the waves */
 static int was_dropped;
 
-/* The top, then the foot, clockwise from above. n is its first point. */
+/* The top, then the foot, clockwise from above, or its middle for a card. n is
+ * the first point. */
 static void place_tree(int (*points)[3], int n, int row, int col)
 {
     static const int around[4][2] = {
@@ -117,6 +125,12 @@ static void place_tree(int (*points)[3], int n, int row, int col)
     points[n][0] = x;
     points[n][1] = y + TREE_TALL;
     points[n][2] = z;
+    if (cards) {
+        points[n + 1][0] = x;
+        points[n + 1][1] = y;
+        points[n + 1][2] = z;
+        return;
+    }
     for (i = 0; i < 4; i++) {
         n++;
         points[n][0] = x + around[i][0] * TREE_WIDE;
@@ -127,6 +141,7 @@ static void place_tree(int (*points)[3], int n, int row, int col)
 
 static void make_block(Block *b, int first_row, int first_col)
 {
+    int tree_points = cards ? CARD_POINTS : TREE_POINTS;
     int shows = 0;
     int n = 0;
     int i;
@@ -148,16 +163,26 @@ static void make_block(Block *b, int first_row, int first_col)
             b->trees[i][j] = 0;
             if (!island.tree[first_row + i][first_col + j])
                 continue;
-            if (n + TREE_POINTS > RENDER_MAX_POINTS) {
+            if (n + tree_points > RENDER_MAX_POINTS) {
                 /* Scenarios fail on a line that they don't expect. */
                 kprintf(LOG "no room for a tree\n");
             } else {
                 place_tree(b->points, n, first_row + i, first_col + j);
                 b->trees[i][j] = (unsigned char)n;
-                n += TREE_POINTS;
+                n += tree_points;
             }
         }
     b->count = shows ? n : 0;
+}
+
+static void make_blocks(void)
+{
+    int i;
+    int j;
+
+    for (i = 0; i < BLOCKS; i++)
+        for (j = 0; j < BLOCKS; j++)
+            make_block(&blocks[i * BLOCKS + j], i * BLOCK, j * BLOCK);
 }
 
 static s32 blocks_size(void)
@@ -167,7 +192,7 @@ static s32 blocks_size(void)
 
 static s32 pictures_size(void)
 {
-    return (s32)(ISLAND_GROUNDS * sizeof(Texture));
+    return (s32)(PICTURES * sizeof(Texture));
 }
 
 /* A cell seen nearly edge-on is drawn plain, so give it the colour that its
@@ -181,6 +206,7 @@ static void make_pictures(void)
     for (i = 0; i < ISLAND_WATER; i++)
         makers[i](&pictures[i]);
     texture_waters(&pictures[ISLAND_WATER]);
+    texture_tree(&pictures[PICTURE_TREE]);
     for (i = 0; i < ISLAND_GROUNDS; i++)
         average[i] = texture_average(&pictures[i], SEA_FAR);
     for (i = 0; i < ISLAND_CELLS; i++)
@@ -206,8 +232,6 @@ static Err open_island(int with_pictures)
 {
     u32 now;
     Err err;
-    int i;
-    int j;
 
     err = render_open(MAX_CELS);
     if (err < 0)
@@ -222,9 +246,8 @@ static Err open_island(int with_pictures)
     island_make(&island, to_light);
     if (with_pictures)
         make_pictures();
-    for (i = 0; i < BLOCKS; i++)
-        for (j = 0; j < BLOCKS; j++)
-            make_block(&blocks[i * BLOCKS + j], i * BLOCK, j * BLOCK);
+    cards = 0;
+    make_blocks();
     camera_init(&camera, REACH, CLEAR);
     camera.pos[1] = FIX(9);
     camera.pos[2] = -REACH;
@@ -370,6 +393,10 @@ static void draw_tree(int n)
     unsigned char c[4];
     int i;
 
+    if (cards) {
+        render_card(n, n + 1, TREE_WIDE, &pictures[PICTURE_TREE], 8);
+        return;
+    }
     for (i = 0; i < 4; i++) {
         c[0] = (unsigned char)n;
         c[1] = (unsigned char)(n + 1 + i);
@@ -474,8 +501,13 @@ static void read_pad(const Pad *pad, int steps)
         kprintf(LOG "camera %d %d %d\n", camera.pos[0] >> 16,
                 camera.pos[1] >> 16, camera.pos[2] >> 16);
     }
-    if (pad->pressed & PAD_X)
+    if ((pad->pressed & PAD_X) && (pad->held & PAD_C) && pictures != NULL) {
+        cards = !cards;
+        make_blocks();
+        kprintf(LOG "tree cards %d\n", cards);
+    } else if (pad->pressed & PAD_X) {
         frame_time_toggle();
+    }
     /* Stopped, the waves always lie the same, as scenarios need. */
     phase = rolling ? (phase + steps * WAVE_SPEED) & ANGLE_MASK : 0;
 }
