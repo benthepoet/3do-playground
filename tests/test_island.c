@@ -6,14 +6,18 @@
 #include "core/rotate.h"
 #include "core/screen.h"
 #include "core/view.h"
+#include "core/world.h"
 
 static const int to_light[3] = { -35747, 35747, -41705 };
 
 static Island island;
+static int memory[ISLAND_BYTES(WORLD_CELLS) / 4];
+
+#define CELL(what, row, col) island.what[(row) * island.cells + (col)]
 
 static int at(int row, int col)
 {
-    return island.height[row][col];
+    return island.height[row * (island.cells + 1) + col];
 }
 
 static void test_shape(void)
@@ -29,8 +33,8 @@ static void test_shape(void)
     int highest;
     int near_land;
 
-    for (row = 0; row < ISLAND_CELLS; row++)
-        for (col = 0; col < ISLAND_CELLS; col++) {
+    for (row = 0; row < island.cells; row++)
+        for (col = 0; col < island.cells; col++) {
             highest = 0;
             near_land = 0;
             for (i = 0; i < 4; i++)
@@ -39,30 +43,30 @@ static void test_shape(void)
             if (highest > top)
                 top = highest;
             if (highest > 0) {
-                CHECK_EQ(island.kind[row][col], ISLAND_LAND);
-                CHECK_EQ(island.colour[row][col] != 0, 1);
+                CHECK_EQ(CELL(kind, row, col), ISLAND_LAND);
+                CHECK_EQ(CELL(colour, row, col) != 0, 1);
                 land++;
-                if (island.tree[row][col])
+                if (CELL(tree, row, col))
                     trees++;
                 continue;
             }
-            CHECK_EQ(island.tree[row][col], 0);
+            CHECK_EQ(CELL(tree, row, col), 0);
             for (i = -1; i <= 1; i++)
                 for (j = -1; j <= 1; j++)
-                    if (row + i >= 0 && row + i < ISLAND_CELLS && col + j >= 0
-                        && col + j < ISLAND_CELLS
-                        && island.kind[row + i][col + j] == ISLAND_LAND)
+                    if (row + i >= 0 && row + i < island.cells && col + j >= 0
+                        && col + j < island.cells
+                        && CELL(kind, row + i, col + j) == ISLAND_LAND)
                         near_land = 1;
-            CHECK_EQ(island.kind[row][col],
+            CHECK_EQ(CELL(kind, row, col),
                      near_land ? ISLAND_SHALLOW : ISLAND_DEEP);
             shallow += near_land;
         }
     /* Sea all round, and enough land for hills and trees. */
-    for (i = 0; i < ISLAND_CELLS; i++) {
-        CHECK_EQ(island.kind[0][i], ISLAND_DEEP);
-        CHECK_EQ(island.kind[ISLAND_CELLS - 1][i], ISLAND_DEEP);
-        CHECK_EQ(island.kind[i][0], ISLAND_DEEP);
-        CHECK_EQ(island.kind[i][ISLAND_CELLS - 1], ISLAND_DEEP);
+    for (i = 0; i < island.cells; i++) {
+        CHECK_EQ(CELL(kind, 0, i), ISLAND_DEEP);
+        CHECK_EQ(CELL(kind, island.cells - 1, i), ISLAND_DEEP);
+        CHECK_EQ(CELL(kind, i, 0), ISLAND_DEEP);
+        CHECK_EQ(CELL(kind, i, island.cells - 1), ISLAND_DEEP);
     }
     CHECK_EQ(land > 100 && shallow > 20 && trees >= 8, 1);
     /* The camera can pass over the top, 3 above the ground. */
@@ -73,10 +77,10 @@ static void test_shape(void)
 static void test_ground(void)
 {
     int half = FIX(ISLAND_CELL) / 2;
-    int row = ISLAND_CELLS / 2;
-    int col = ISLAND_CELLS / 2;
-    int x = FIX(col * ISLAND_CELL - ISLAND_HALF);
-    int z = FIX(row * ISLAND_CELL - ISLAND_HALF);
+    int row = island.cells / 2;
+    int col = island.cells / 2;
+    int x = FIX(col * ISLAND_CELL - island.half);
+    int z = FIX(row * ISLAND_CELL - island.half);
     int sum = at(row, col) + at(row, col + 1) + at(row + 1, col)
               + at(row + 1, col + 1);
 
@@ -88,11 +92,11 @@ static void test_ground(void)
     CHECK_NEAR(island_ground(&island, x + half, z + half), sum / 4, 4);
     CHECK_EQ(island_kind(&island, x, z), ISLAND_LAND);
     /* At the edge of the grid and beyond it. */
-    CHECK_EQ(island_ground(&island, FIX(ISLAND_HALF), 0), 0);
-    CHECK_EQ(island_ground(&island, FIX(-ISLAND_HALF) - 1, 0), 0);
-    CHECK_EQ(island_ground(&island, 0, FIX(99)), 0);
-    CHECK_EQ(island_kind(&island, FIX(ISLAND_HALF), 0), ISLAND_DEEP);
-    CHECK_EQ(island_kind(&island, 0, FIX(-ISLAND_HALF)), ISLAND_DEEP);
+    CHECK_EQ(island_ground(&island, FIX(island.half), 0), 0);
+    CHECK_EQ(island_ground(&island, FIX(-island.half) - 1, 0), 0);
+    CHECK_EQ(island_ground(&island, 0, FIX(island.half + 19)), 0);
+    CHECK_EQ(island_kind(&island, FIX(island.half), 0), ISLAND_DEEP);
+    CHECK_EQ(island_kind(&island, 0, FIX(-island.half)), ISLAND_DEEP);
 }
 
 static void check_order(int eye, int a, int b, int c, int d)
@@ -113,6 +117,84 @@ static void test_order(void)
     check_order(FIX(-10), 0, 3, 2, 1); /* on the line between two */
     check_order(FIX(5), 0, 1, 3, 2);
     check_order(FIX(90), 0, 1, 2, 3);
+}
+
+/* 1 if a point is on the screen and nearer than far. */
+static int in_view(int axes[3][3], const int eye[3], const int pos[3], int far)
+{
+    int p[3];
+    int i;
+    int k;
+
+    for (i = 0; i < 3; i++) {
+        p[i] = 0;
+        for (k = 0; k < 3; k++)
+            p[i] += fix_mul(pos[k] - eye[k], axes[i][k]);
+        p[i] >>= 8;
+    }
+    if (p[2] < VIEW_NEAR >> 8 || p[2] >= far >> 8)
+        return 0;
+    for (i = 0; i < 2; i++)
+        if (p[i] < 0)
+            p[i] = -p[i];
+    return p[0] * VIEW_DIST <= p[2] * (SCREEN_W / 2)
+           && p[1] * VIEW_DIST <= p[2] * (SCREEN_H / 2);
+}
+
+/* No strip that shows is left out, whichever way the eye looks, and there are
+ * never more than 8. As in the overworld: 16 strips of 20 units. */
+static void test_strips_in_view(void)
+{
+    int axes[3][3];
+    int eye[3];
+    int pos[3];
+    int first[3];
+    int count[3];
+    int far = FIX(56);
+    int most = 0;
+    int shown = 0;
+    int lost = 0;
+    int yaw;
+    int pitch;
+    int axis;
+    int strip;
+    int i;
+
+    eye[1] = CAMERA_HIGH;
+    for (yaw = 0; yaw < ANGLE_FULL; yaw += 128)
+        for (pitch = -CAMERA_PITCH; pitch <= CAMERA_PITCH; pitch += 170) {
+            eye[0] = FIX(yaw % 325 - 162);
+            eye[2] = FIX((yaw + pitch + 680) % 325 - 162);
+            rotate_axes(axes, yaw, pitch);
+            for (axis = 0; axis < 3; axis += 2) {
+                count[axis] = strips_in_view(axes, axis, eye[axis], far, -160,
+                                             20, 16, &first[axis]);
+                if (count[axis] > most)
+                    most = count[axis];
+                CHECK_EQ(count[axis] >= 0, 1);
+                if (count[axis] > 0)
+                    CHECK_EQ(first[axis] >= 0
+                             && first[axis] + count[axis] <= 16, 1);
+            }
+            for (i = 0; i < 80 * 80 * 3; i++) {
+                pos[0] = eye[0] + FIX(i % 80 * 2 - 79);
+                pos[2] = eye[2] + FIX(i / 80 % 80 * 2 - 79);
+                pos[1] = FIX(i / 6400 * 8);
+                if (pos[0] < FIX(-160) || pos[0] >= FIX(160)
+                    || pos[2] < FIX(-160) || pos[2] >= FIX(160)
+                    || !in_view(axes, eye, pos, far))
+                    continue;
+                shown++;
+                for (axis = 0; axis < 3; axis += 2) {
+                    strip = ((pos[axis] >> 16) + 160) / 20;
+                    lost += count[axis] == 0 || strip < first[axis]
+                            || strip >= first[axis] + count[axis];
+                }
+            }
+        }
+    CHECK_EQ(lost, 0);
+    CHECK_EQ(shown > 10000, 1);
+    CHECK_EQ(most >= 5 && most <= 8, 1);
 }
 
 static void test_sea_row(void)
@@ -233,15 +315,15 @@ static void test_cells(void)
     int x;
     int z;
 
-    for (row = 0; row < ISLAND_CELLS; row++)
-        for (col = 0; col < ISLAND_CELLS; col++) {
-            x = FIX(col * ISLAND_CELL - ISLAND_HALF);
-            z = FIX(row * ISLAND_CELL - ISLAND_HALF);
-            CHECK_EQ(island_kind(&island, x, z), island.kind[row][col]);
+    for (row = 0; row < island.cells; row++)
+        for (col = 0; col < island.cells; col++) {
+            x = FIX(col * ISLAND_CELL - island.half);
+            z = FIX(row * ISLAND_CELL - island.half);
+            CHECK_EQ(island_kind(&island, x, z), CELL(kind, row, col));
             x += FIX(ISLAND_CELL) - 1;
-            CHECK_EQ(island_kind(&island, x, z), island.kind[row][col]);
+            CHECK_EQ(island_kind(&island, x, z), CELL(kind, row, col));
             z += FIX(ISLAND_CELL) - 1;
-            CHECK_EQ(island_kind(&island, x, z), island.kind[row][col]);
+            CHECK_EQ(island_kind(&island, x, z), CELL(kind, row, col));
         }
 }
 
@@ -269,24 +351,24 @@ static void test_ball(void)
     int some;
     int small = 0;
 
-    for (row = 0; row < ISLAND_CELLS; row += 4)
-        for (col = 0; col < ISLAND_CELLS; col += 4) {
+    for (row = 0; row < island.cells; row += 4)
+        for (col = 0; col < island.cells; col += 4) {
             radius = island_ball(&island, row, col, 4, FIX(3), middle);
             some = 0;
             for (i = row; i < row + 4; i++)
                 for (j = col; j < col + 4; j++) {
-                    if (island.kind[i][j] == ISLAND_DEEP)
+                    if (CELL(kind, i, j) == ISLAND_DEEP)
                         continue;
                     some = 1;
                     for (k = 0; k < 4; k++) {
                         y = at(i + (k >> 1), j + (k & 1));
-                        if (island.tree[i][j])
+                        if (CELL(tree, i, j))
                             y += FIX(3);
                         CHECK_EQ(in_ball(middle, radius,
                                          FIX((j + (k & 1)) * ISLAND_CELL
-                                             - ISLAND_HALF), y,
+                                             - island.half), y,
                                          FIX((i + (k >> 1)) * ISLAND_CELL
-                                             - ISLAND_HALF)), 1);
+                                             - island.half)), 1);
                     }
                 }
             CHECK_EQ(radius > 0, some);
@@ -303,7 +385,7 @@ static int is_open(int row, int col)
     int i;
 
     for (i = 0; i < 4; i++)
-        if (island.kind[row - (i >> 1)][col - (i & 1)] == ISLAND_LAND)
+        if (CELL(kind, row - (i >> 1), col - (i & 1)) == ISLAND_LAND)
             return 0;
     return 1;
 }
@@ -317,13 +399,13 @@ static void test_grounds(void)
     int col;
     int ground;
 
-    for (row = 0; row < ISLAND_CELLS; row++)
-        for (col = 0; col < ISLAND_CELLS; col++) {
-            if (island.kind[row][col] == ISLAND_DEEP)
+    for (row = 0; row < island.cells; row++)
+        for (col = 0; col < island.cells; col++) {
+            if (CELL(kind, row, col) == ISLAND_DEEP)
                 continue;
-            ground = island.ground[row][col];
+            ground = CELL(ground, row, col);
             CHECK_EQ(ground >= ISLAND_WATER,
-                     island.kind[row][col] == ISLAND_SHALLOW);
+                     CELL(kind, row, col) == ISLAND_SHALLOW);
             if (ground >= ISLAND_WATER) {
                 CHECK_EQ(ground - ISLAND_WATER,
                          is_open(row + 1, col) * ISLAND_OPEN_TOP_LEFT
@@ -338,24 +420,32 @@ static void test_grounds(void)
                 ground = ISLAND_WATER;
             }
             seen |= 1 << ground;
-            CHECK_EQ(island.shade[row][col] >= 1, 1);
-            CHECK_EQ(island.shade[row][col] <= 8, 1);
-            if (island.tree[row][col])
+            CHECK_EQ(CELL(shade, row, col) >= 1, 1);
+            CHECK_EQ(CELL(shade, row, col) <= 8, 1);
+            if (CELL(tree, row, col))
                 CHECK_EQ(ground == ISLAND_GRASS || ground == ISLAND_WOODS, 1);
         }
     CHECK_EQ(seen, (1 << (ISLAND_WATER + 1)) - 1);
     CHECK_EQ(faded > 20, 1);
 }
 
-int main(void)
+static void test_map(int cells, IslandShape shape)
 {
-    island_make(&island, to_light);
+    CHECK_EQ(ISLAND_BYTES(cells) <= (int)sizeof(memory), 1);
+    island_make(&island, cells, memory, shape, to_light);
     test_shape();
     test_ground();
     test_grounds();
     test_cells();
     test_ball();
+}
+
+int main(void)
+{
+    test_map(WORLD_CELLS, world_height);
+    test_map(ISLAND_CELLS, island_height);
     test_order();
+    test_strips_in_view();
     test_sea_row();
     test_waves();
     return check_done("test_island");

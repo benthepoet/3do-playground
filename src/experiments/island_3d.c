@@ -1,11 +1,13 @@
-/* A green island in the sea, from a map of heights, and the same camera as the
- * other 3D experiments, which stays above the ground. It is two experiments:
- * in flat colours, and with pictures on the ground.
+/* Green islands in the sea, from a map of heights, and the same camera as the
+ * other 3D experiments, which stays above the ground. It is three experiments:
+ * one island in flat colours, the same with pictures on the ground, and an
+ * overworld of many islands with pictures, which starts in fog.
  *
  * P: stop the waves, or start them; with C, turn the camera a sixteenth of a
- * circle. X: show or hide the time that a frame takes; with C, and with
- * pictures, change the trees between cards and solid ones. P with L and R, and
- * with pictures: fog, or none. The rest is in core/camera.h. */
+ * circle. X: show or hide the time that a frame takes; with C, on the one
+ * island with pictures, change the trees between cards and solid ones. P with L
+ * and R, and with pictures: fog, or none, and in the overworld fog that ends
+ * nearer or farther. The rest is in core/camera.h. */
 #include "experiments/experiment.h"
 
 #include "mem.h"
@@ -21,6 +23,7 @@
 #include "core/shade.h"
 #include "core/texture.h"
 #include "core/ticks.h"
+#include "core/world.h"
 #include "experiments/frame_time.h"
 #include "platform/clock.h"
 #include "platform/display.h"
@@ -30,13 +33,13 @@
 #define MAX_CELS 384
 #define SKY      RGB15(11, 18, 28)
 
-#define REACH FIX(42) /* just past the grid; the far corner is 118 away */
-#define CLEAR FIX(3)  /* over the ground and the sea */
+#define EDGE  2      /* units that the camera can go past the grid */
+#define CLEAR FIX(3) /* over the ground and the sea */
 
 /* The grid is drawn in square blocks, whose points fit one render_points
  * together with those of a few trees. */
 #define BLOCK        4 /* cells a side */
-#define BLOCKS       (ISLAND_CELLS / BLOCK)
+#define BLOCK_UNITS  (BLOCK * ISLAND_CELL)
 #define BLOCK_SIDE   (BLOCK + 1)
 #define BLOCK_POINTS (BLOCK_SIDE * BLOCK_SIDE)
 #define TREE_POINTS  5
@@ -92,12 +95,22 @@ static const Band fog_sea[SEA_BANDS] = {
 static const int to_light[3] = { -35747, 35747, -41705 };
 static const int origin[3] = { 0, 0, 0 };
 
-/* Nothing on the island moves, so its points are worked out once. */
+/* Only the blocks near the eye are drawn, and only those need points. A block
+ * keeps them for as long as no other needs its place. */
+#define NEAR       8 /* blocks a side that have a place; a power of 2 */
+#define NEAR_PLACE(row, col) \
+    (((row) & (NEAR - 1)) * NEAR + ((col) & (NEAR - 1)))
+
+typedef struct Ball { /* around what there is to draw in a block */
+    int middle[3];
+    int radius; /* 0 if there is only deep sea */
+} Ball;
+
 typedef struct Block {
-    int count; /* of the points; 0 if there is only deep sea */
+    int row; /* which one has this place; -1 for none */
+    int col;
+    int count; /* of the points */
     unsigned char trees[BLOCK][BLOCK]; /* the first point, or 0 */
-    int middle[3]; /* of a ball around it */
-    int radius;
     int points[RENDER_MAX_POINTS][3];
 } Block;
 
@@ -118,12 +131,33 @@ typedef struct Faded {
     unsigned short water[TEXTURE_RIPPLES][FOG_LEVELS][16];
 } Faded;
 
+typedef struct World {
+    int cells;
+    IslandShape shape;
+    int start_z; /* units; the camera starts at x = 0, and looks along z */
+    int far;     /* 0, or what is this far off isn't drawn, in fog or not */
+    int fogs[4]; /* where it ends, for each press of the button; 0 is none */
+} World;
+
+static const World small_world = {
+    ISLAND_CELLS, island_height, -42, 0, { 0, FOG_END, 0, FOG_END }
+};
+static const World large_world = {
+    WORLD_CELLS, world_height, -150, FOG_END,
+    { FIX(48), FOG_END, FIX(40), 0 }
+};
+
+static const World *world;
 static Island island;
+static int *map; /* the island's memory */
+static Ball *balls; /* one for each block, row by row */
+static int block_rows; /* of the whole grid, and as many columns */
 static Texture *pictures; /* PICTURES of them, or NULL: flat colours */
 static Faded *faded; /* with pictures */
-static int fog;
+static int fog_choice; /* of world->fogs */
+static int fog; /* where it ends, or 0 */
 static int cards; /* the trees are cards, not solid */
-static Block *blocks; /* BLOCKS rows of BLOCKS */
+static Block *blocks; /* NEAR rows of NEAR */
 static int wave_points[WAVE_BATCH * 4][3];
 static Camera camera;
 static Ticks ticks;
@@ -138,8 +172,8 @@ static void place_tree(int (*points)[3], int n, int row, int col)
     static const int around[4][2] = {
         { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 }
     };
-    int x = FIX(col * ISLAND_CELL - ISLAND_HALF) + FIX(ISLAND_CELL) / 2;
-    int z = FIX(row * ISLAND_CELL - ISLAND_HALF) + FIX(ISLAND_CELL) / 2;
+    int x = FIX(col * ISLAND_CELL - island.half) + FIX(ISLAND_CELL) / 2;
+    int z = FIX(row * ISLAND_CELL - island.half) + FIX(ISLAND_CELL) / 2;
     int y = island_ground(&island, x, z);
     int i;
 
@@ -160,8 +194,10 @@ static void place_tree(int (*points)[3], int n, int row, int col)
     }
 }
 
-static void make_block(Block *b, int first_row, int first_col)
+static void make_block(Block *b, int block_row, int block_col)
 {
+    int first_row = block_row * BLOCK;
+    int first_col = block_col * BLOCK;
     int tree_points = cards ? CARD_POINTS : TREE_POINTS;
     int n = 0;
     int i;
@@ -169,17 +205,17 @@ static void make_block(Block *b, int first_row, int first_col)
 
     for (i = 0; i < BLOCK_SIDE; i++)
         for (j = 0; j < BLOCK_SIDE; j++) {
-            b->points[n][0] = FIX((first_col + j) * ISLAND_CELL
-                                  - ISLAND_HALF);
-            b->points[n][1] = island.height[first_row + i][first_col + j];
-            b->points[n][2] = FIX((first_row + i) * ISLAND_CELL
-                                  - ISLAND_HALF);
+            b->points[n][0] = FIX((first_col + j) * ISLAND_CELL - island.half);
+            b->points[n][1] = island.height[(first_row + i)
+                                                * (island.cells + 1)
+                                            + first_col + j];
+            b->points[n][2] = FIX((first_row + i) * ISLAND_CELL - island.half);
             n++;
         }
     for (i = 0; i < BLOCK; i++)
         for (j = 0; j < BLOCK; j++) {
             b->trees[i][j] = 0;
-            if (!island.tree[first_row + i][first_col + j])
+            if (!island.tree[(first_row + i) * island.cells + first_col + j])
                 continue;
             if (n + tree_points > RENDER_MAX_POINTS) {
                 /* Scenarios fail on a line that they don't expect. */
@@ -190,24 +226,59 @@ static void make_block(Block *b, int first_row, int first_col)
                 n += tree_points;
             }
         }
-    b->radius = island_ball(&island, first_row, first_col, BLOCK, TREE_TALL,
-                            b->middle);
-    b->count = b->radius > 0 ? n : 0;
+    b->row = block_row;
+    b->col = block_col;
+    b->count = n;
 }
 
-static void make_blocks(void)
+static const Block *get_block(int block_row, int block_col)
 {
+    Block *b = &blocks[NEAR_PLACE(block_row, block_col)];
+
+    if (b->row != block_row || b->col != block_col)
+        make_block(b, block_row, block_col);
+    return b;
+}
+
+static void forget_blocks(void)
+{
+    int i;
+
+    for (i = 0; i < NEAR * NEAR; i++)
+        blocks[i].row = -1;
+}
+
+static void make_balls(void)
+{
+    Ball *b = balls;
     int i;
     int j;
 
-    for (i = 0; i < BLOCKS; i++)
-        for (j = 0; j < BLOCKS; j++)
-            make_block(&blocks[i * BLOCKS + j], i * BLOCK, j * BLOCK);
+    for (i = 0; i < block_rows; i++)
+        for (j = 0; j < block_rows; j++) {
+            b->radius = island_ball(&island, i * BLOCK, j * BLOCK, BLOCK,
+                                    TREE_TALL, b->middle);
+            b++;
+        }
 }
 
 static s32 blocks_size(void)
 {
-    return (s32)(BLOCKS * BLOCKS * sizeof(Block));
+    return NEAR * NEAR * (s32)sizeof(Block);
+}
+
+static s32 balls_size(void)
+{
+    s32 rows = block_rows;
+
+    return rows * rows * (s32)sizeof(Ball);
+}
+
+static s32 map_size(void)
+{
+    s32 cells = world->cells;
+
+    return ISLAND_BYTES(cells);
 }
 
 static s32 pictures_size(void)
@@ -246,7 +317,6 @@ static void make_pictures(void)
 {
     unsigned int average[ISLAND_GROUNDS];
     int i;
-    int j;
 
     for (i = 0; i < ISLAND_WATER; i++)
         makers[i](&pictures[i]);
@@ -254,12 +324,10 @@ static void make_pictures(void)
     texture_tree(&pictures[PICTURE_TREE]);
     for (i = 0; i < ISLAND_GROUNDS; i++)
         average[i] = texture_average(&pictures[i], SEA_FAR);
-    for (i = 0; i < ISLAND_CELLS; i++)
-        for (j = 0; j < ISLAND_CELLS; j++)
-            if (island.kind[i][j] != ISLAND_DEEP)
-                island.colour[i][j] = (unsigned short)shade_colour(
-                    average[island.ground[i][j]],
-                    island.shade[i][j] * (FIX_ONE / 8));
+    for (i = 0; i < island.cells * island.cells; i++)
+        if (island.kind[i] != ISLAND_DEEP)
+            island.colour[i] = (unsigned short)shade_colour(
+                average[island.ground[i]], island.shade[i] * (FIX_ONE / 8));
 }
 
 static void island_close(void)
@@ -270,41 +338,53 @@ static void island_close(void)
         FreeMem(pictures, pictures_size());
     if (blocks != NULL)
         FreeMem(blocks, blocks_size());
+    if (balls != NULL)
+        FreeMem(balls, balls_size());
+    if (map != NULL)
+        FreeMem(map, map_size());
     faded = NULL;
     pictures = NULL;
     blocks = NULL;
+    balls = NULL;
+    map = NULL;
     render_close();
 }
 
-static Err open_island(int with_pictures)
+static Err open_island(const World *which, int with_pictures)
 {
     u32 now;
     Err err;
 
+    world = which;
+    block_rows = world->cells / BLOCK;
     err = render_open(MAX_CELS);
     if (err < 0)
         return err;
+    map = (int *)AllocMem(map_size(), MEMTYPE_ANY);
+    balls = (Ball *)AllocMem(balls_size(), MEMTYPE_ANY);
     blocks = (Block *)AllocMem(blocks_size(), MEMTYPE_ANY);
     if (with_pictures) {
         pictures = (Texture *)AllocMem(pictures_size(), MEMTYPE_CEL);
         faded = (Faded *)AllocMem((s32)sizeof(Faded), MEMTYPE_CEL);
     }
-    if (blocks == NULL
+    if (map == NULL || balls == NULL || blocks == NULL
         || (with_pictures && (pictures == NULL || faded == NULL))) {
         island_close();
         return NOMEM;
     }
-    island_make(&island, to_light);
+    island_make(&island, world->cells, map, world->shape, to_light);
     if (with_pictures) {
         make_pictures();
         make_faded();
     }
-    fog = 0;
+    fog_choice = 0;
+    fog = world->fogs[0];
     cards = pictures != NULL; /* the flat island has no picture for them */
-    make_blocks();
-    camera_init(&camera, REACH, CLEAR);
+    make_balls();
+    forget_blocks();
+    camera_init(&camera, FIX(island.half + EDGE), CLEAR);
     camera.pos[1] = FIX(9);
-    camera.pos[2] = -REACH;
+    camera.pos[2] = FIX(world->start_z);
     err = clock_read(&now); /* the island took a while */
     if (err < 0) {
         island_close();
@@ -352,6 +432,7 @@ static Err draw_band(int top, int bottom, unsigned int rgb15)
 static Err draw_sea(int axes[3][3])
 {
     const Band *bands = fog ? fog_sea : sea;
+    int nearer = fog ? FOG_END - fog : 0;
     int haze = fog ? FOG_ROWS : HAZE_ROWS;
     int row = sea_row(axes, camera.pos[1], 0);
     int next;
@@ -363,7 +444,8 @@ static Err draw_sea(int axes[3][3])
         err = draw_band(row - haze, row, HAZE_LOW);
     for (i = 0; i < SEA_BANDS && err >= 0; i++) {
         next = i + 1 < SEA_BANDS
-                   ? sea_row(axes, camera.pos[1], bands[i + 1].distance)
+                   ? sea_row(axes, camera.pos[1],
+                             bands[i + 1].distance - nearer)
                    : SCREEN_H;
         err = draw_band(row, next, bands[i].rgb15);
         row = next;
@@ -462,23 +544,22 @@ static void draw_tree(int n)
     }
 }
 
-static void draw_cell(int first, int row, int col)
+static void draw_cell(int first, int cell)
 {
     if (pictures == NULL)
-        render_grid_cell(first, BLOCK_SIDE, island.colour[row][col]);
+        render_grid_cell(first, BLOCK_SIDE, island.colour[cell]);
     else
-        render_grid_picture(first, BLOCK_SIDE,
-                            &pictures[island.ground[row][col]],
-                            island.shade[row][col], island.colour[row][col]);
+        render_grid_picture(first, BLOCK_SIDE, &pictures[island.ground[cell]],
+                            island.shade[cell], island.colour[cell]);
 }
 
 static void draw_block(int block_row, int block_col)
 {
     int rows[BLOCK];
     int cols[BLOCK];
-    const Block *b = &blocks[block_row * BLOCKS + block_col];
-    int first_row = block_row * BLOCK;
-    int first_col = block_col * BLOCK;
+    const Block *b = get_block(block_row, block_col);
+    int first_cell = (block_row * island.cells + block_col) * BLOCK;
+    int cell;
     int i;
     int j;
     int row;
@@ -494,34 +575,52 @@ static void draw_block(int block_row, int block_col)
         for (j = 0; j < BLOCK; j++) {
             row = rows[i];
             col = cols[j];
-            if (island.kind[first_row + row][first_col + col] == ISLAND_DEEP)
+            cell = first_cell + row * island.cells + col;
+            if (island.kind[cell] == ISLAND_DEEP)
                 continue;
-            draw_cell(row * BLOCK_SIDE + col, first_row + row,
-                      first_col + col);
+            draw_cell(row * BLOCK_SIDE + col, cell);
             if (b->trees[row][col] != 0) /* it stands inside this cell */
                 draw_tree(b->trees[row][col]);
         }
 }
 
-static void draw_island(void)
+/* The blocks along x (0) or z (2) that may be drawn, NEAR of them at most.
+ * Returns how many, and sets the first. */
+static int near_blocks(int axes[3][3], int axis, int far, int *first)
 {
-    int rows[BLOCKS];
-    int cols[BLOCKS];
-    const Block *b;
+    if (!world->far) { /* a small grid: all */
+        *first = 0;
+        return block_rows;
+    }
+    return strips_in_view(axes, axis, camera.pos[axis], far, -island.half,
+                          BLOCK_UNITS, block_rows, first);
+}
+
+static void draw_island(int axes[3][3])
+{
+    int rows[NEAR];
+    int cols[NEAR];
+    const Ball *b;
+    int first_row;
+    int first_col;
+    int far = fog ? fog : world->far;
+    int row_count = near_blocks(axes, 2, far, &first_row);
+    int col_count = near_blocks(axes, 0, far, &first_col);
     int depth;
     int i;
     int j;
 
-    strips_order(rows, BLOCKS, FIX(-ISLAND_HALF),
-                 FIX(BLOCK * ISLAND_CELL), camera.pos[2]);
-    strips_order(cols, BLOCKS, FIX(-ISLAND_HALF),
-                 FIX(BLOCK * ISLAND_CELL), camera.pos[0]);
-    for (i = 0; i < BLOCKS; i++)
-        for (j = 0; j < BLOCKS; j++) {
-            b = &blocks[rows[i] * BLOCKS + cols[j]];
-            if (b->count > 0 && render_sees(b->middle, b->radius, &depth)
-                && (!fog || depth - b->radius < FOG_END))
-                draw_block(rows[i], cols[j]);
+    strips_order(rows, row_count, FIX(first_row * BLOCK_UNITS - island.half),
+                 FIX(BLOCK_UNITS), camera.pos[2]);
+    strips_order(cols, col_count, FIX(first_col * BLOCK_UNITS - island.half),
+                 FIX(BLOCK_UNITS), camera.pos[0]);
+    for (i = 0; i < row_count; i++)
+        for (j = 0; j < col_count; j++) {
+            b = &balls[(first_row + rows[i]) * block_rows + first_col
+                       + cols[j]];
+            if (b->radius > 0 && render_sees(b->middle, b->radius, &depth)
+                && (!far || depth - b->radius < far))
+                draw_block(first_row + rows[i], first_col + cols[j]);
         }
 }
 
@@ -557,17 +656,19 @@ static void read_pad(const Pad *pad, int steps)
         kprintf(LOG "yaw %d\n", camera.yaw);
     } else if ((pad->pressed & PAD_P) && (pad->held & PAD_L)
                && (pad->held & PAD_R) && pictures != NULL) {
-        fog = !fog;
-        kprintf(LOG "fog %d\n", fog);
+        fog_choice = (fog_choice + 1) & 3;
+        fog = world->fogs[fog_choice];
+        kprintf(LOG "fog %d\n", fog >> 16);
     } else if (pad->pressed & PAD_P) {
         rolling = !rolling;
         kprintf(LOG "waves %d\n", rolling);
         kprintf(LOG "camera %d %d %d\n", camera.pos[0] >> 16,
                 camera.pos[1] >> 16, camera.pos[2] >> 16);
     }
-    if ((pad->pressed & PAD_X) && (pad->held & PAD_C) && pictures != NULL) {
+    if ((pad->pressed & PAD_X) && (pad->held & PAD_C) && pictures != NULL
+        && !world->far) { /* its woods are too thick for solid ones */
         cards = !cards;
-        make_blocks();
+        forget_blocks();
         kprintf(LOG "tree cards %d\n", cards);
     } else if (pad->pressed & PAD_X) {
         frame_time_toggle();
@@ -602,7 +703,7 @@ static Err island_frame(const Pad *pad)
     if (pictures != NULL)
         ripple();
     draw_waves(axes);
-    draw_island();
+    draw_island(axes);
     err = render_end(&dropped);
     if (err < 0)
         return err;
@@ -615,12 +716,17 @@ static Err island_frame(const Pad *pad)
 
 static Err flat_open(void)
 {
-    return open_island(0);
+    return open_island(&small_world, 0);
 }
 
 static Err textured_open(void)
 {
-    return open_island(1);
+    return open_island(&small_world, 1);
+}
+
+static Err overworld_open(void)
+{
+    return open_island(&large_world, 1);
 }
 
 const Experiment island_3d = {
@@ -629,4 +735,8 @@ const Experiment island_3d = {
 
 const Experiment textured_island = {
     "Textured island", textured_open, island_frame, island_close
+};
+
+const Experiment overworld = {
+    "Overworld", overworld_open, island_frame, island_close
 };

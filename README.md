@@ -96,6 +96,8 @@ Hold C and press X to change its trees between cards, one see-through picture ea
 
 Hold L and R and press P for fog, or none. Everything fades with distance, and ground from 56 units on isn't drawn. The 3DO has no fog of its own, so each picture has a palette for each of eight steps (`src/core/fog.c`).
 
+**Overworld.** A group of islands, 320 units across, which is 16 times the area of the single one. It's the same code with a larger map (`src/core/world.c`), and always with tree cards. Only the map is kept for the whole world. The points to draw are worked out in blocks of 4 by 4 cells as they come near, and kept until others need the room. It starts in fog that ends 48 units away. Hold L and R and press P for 56, then 40, then no fog, where land appears suddenly at 56. The nearer the end, the faster it runs.
+
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 
 ## Adding an experiment

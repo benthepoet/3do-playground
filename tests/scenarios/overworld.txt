@@ -1,0 +1,71 @@
+# The overworld with the waves stopped: the first island, and then a flight over
+# the whole world until its edge stops the camera, which keeps preparing ground.
+# There it turns round to the last island, in fog that ends 48 units away, then
+# 56, 40, and without fog. The last shot looks along a diagonal, where the
+# corners of the view reach farthest. Back in the menu, no memory is missing.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 680:5:down
+press 700:5:down
+press 740:5:a
+press 940:5:x
+press 960:5:p
+shot 1020 start
+press 1040:80:a
+press 1140:1720:up
+press 2880:360:c
+press 2890:5:p
+press 2930:5:p
+press 2970:5:p
+press 3010:5:p
+press 3050:5:p
+press 3090:5:p
+press 3130:5:p
+press 3170:5:p
+press 3260:5:p
+press 3280:5:p
+shot 3340 fog-48
+press 3360:240:l,r
+press 3380:5:p
+shot 3440 fog-56
+press 3460:5:p
+shot 3520 fog-40
+press 3540:5:p
+shot 3590 clear
+press 3620:80:c
+press 3630:5:p
+press 3670:5:p
+shot 3730 diagonal
+press 3750:30:l,r
+press 3760:5:x
+press 3880:5:a
+press 4120:5:p
+
+expect game: menu
+expect game: open Overworld
+expect game: waves 0
+expect game: camera 0 9 -150
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048
+expect game: waves 1
+expect game: camera 0 20 162
+expect game: waves 0
+expect game: camera 0 20 162
+expect game: fog 56
+expect game: fog 40
+expect game: fog 0
+expect game: yaw 2304
+expect game: yaw 2560
+expect game: closed Overworld, lost 0 bytes
+expect game: menu
+expect game: open Overworld
+expect game: waves 0
+expect game: camera 0 9 -150

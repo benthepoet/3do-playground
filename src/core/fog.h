@@ -7,7 +7,8 @@
 /* Things fade with distance into one colour, in steps, because each step needs
  * a palette of its own. The first step is clear and the last is all fog, so
  * the fade shows from 4 units after FOG_START to 4 before FOG_END. Nothing from
- * FOG_END on needs to be drawn. */
+ * FOG_END on needs to be drawn. For fog that ends nearer than that, add the
+ * difference to z. */
 #define FOG_LEVELS 8
 #define FOG_START  FIX(24)
 #define FOG_END    FIX(56)

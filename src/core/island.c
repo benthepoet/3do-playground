@@ -21,8 +21,7 @@ static int scatter(int a, int b)
     return (int)(n >> 9 & 255);
 }
 
-/* A smooth hill: tall at its middle, and 0 from radius on. 16.16. */
-static int hill(int x, int z, int radius, int tall)
+int island_hill(int x, int z, int radius, int tall)
 {
     int left = radius * radius - x * x - z * z;
     int k;
@@ -33,17 +32,16 @@ static int hill(int x, int z, int radius, int tall)
     return fix_mul(fix_mul(k, k), FIX(tall));
 }
 
-/* The ground at a grid point, in units, with the sea bed below 0. */
-static int raw_height(int x, int z)
+int island_height(int x, int z)
 {
     /* A low dome with an uneven shore, two hills, and a bay cut out of the
      * side where the camera starts. */
     int h = FIX(6) - (x * x + z * z) * (FIX(6) / (31 * 31));
 
     h += angle_sin(x * 110 + 500) * 2 + angle_sin(z * 130 + x * 40) * 2;
-    h += hill(x + 7, z - 7, 20, 8);
-    h += hill(x - 14, z - 2, 13, 4);
-    h -= hill(x - 5, z + 27, 15, 9);
+    h += island_hill(x + 7, z - 7, 20, 8);
+    h += island_hill(x - 14, z - 2, 13, 4);
+    h -= island_hill(x - 5, z + 27, 15, 9);
     return h;
 }
 
@@ -84,22 +82,25 @@ static int cell_light(int a, int b, int c, int d, const int to_light[3],
 
 static void make_cell(Island *island, int row, int col, const int to_light[3])
 {
-    int a = island->height[row][col];
-    int b = island->height[row][col + 1];
-    int c = island->height[row + 1][col];
-    int d = island->height[row + 1][col + 1];
+    const int *h = &island->height[row * (island->cells + 1) + col];
+    int a = h[0];
+    int b = h[1];
+    int c = h[island->cells + 1];
+    int d = h[island->cells + 2];
+    int cell = row * island->cells + col;
     int middle = (a + b + c + d) >> 2;
     int chance = scatter(row, col);
     int steep;
-    int light = cell_light(a, b, c, d, to_light, &steep);
+    int light;
     int ground;
 
-    island->tree[row][col] = 0;
+    island->tree[cell] = 0;
     if (middle == 0) {
-        island->kind[row][col] = ISLAND_DEEP;
+        island->kind[cell] = ISLAND_DEEP;
         return;
     }
-    island->kind[row][col] = ISLAND_LAND;
+    light = cell_light(a, b, c, d, to_light, &steep);
+    island->kind[cell] = ISLAND_LAND;
     if (middle < FIX(1) + FIX_ONE / 4) {
         ground = ISLAND_SAND;
     } else if (steep > FIX_ONE * 3 / 2 || middle > FIX(12)) {
@@ -108,14 +109,14 @@ static void make_cell(Island *island, int row, int col, const int to_light[3])
         ground = chance & 1 ? ISLAND_GRASS : ISLAND_WOODS;
         if (middle > FIX(2) && middle < FIX(9) && steep < FIX_ONE * 3 / 4
             && chance < 110)
-            island->tree[row][col] = 1;
+            island->tree[cell] = 1;
     }
     /* A little lighter or darker, so that the grid's cells show. */
     light -= (chance >> 1 & 7) << 10;
     light += (FIX_ONE - light) >> 2; /* the sea and sky light up the shade */
-    island->ground[row][col] = (unsigned char)ground;
-    island->shade[row][col] = (unsigned char)shade_eighths(light);
-    island->colour[row][col] = (unsigned short)shade_colour(colours[ground],
+    island->ground[cell] = (unsigned char)ground;
+    island->shade[cell] = (unsigned char)shade_eighths(light);
+    island->colour[cell] = (unsigned short)shade_colour(colours[ground],
                                                             light);
 }
 
@@ -123,10 +124,11 @@ static void make_cell(Island *island, int row, int col, const int to_light[3])
  * the grid's edge. */
 static int touches_land(const Island *island, int row, int col)
 {
-    return island->kind[row - 1][col - 1] == ISLAND_LAND
-           || island->kind[row - 1][col] == ISLAND_LAND
-           || island->kind[row][col - 1] == ISLAND_LAND
-           || island->kind[row][col] == ISLAND_LAND;
+    const unsigned char *k = &island->kind[row * island->cells + col];
+
+    return k[0] == ISLAND_LAND || k[-1] == ISLAND_LAND
+           || k[-island->cells] == ISLAND_LAND
+           || k[-island->cells - 1] == ISLAND_LAND;
 }
 
 static int open_corners(const Island *island, int row, int col)
@@ -147,54 +149,69 @@ static int open_corners(const Island *island, int row, int col)
 /* Sea next to land, corners included. */
 static void make_shallows(Island *island)
 {
+    int cells = island->cells;
     int row;
     int col;
+    int cell;
     int i;
     int j;
 
-    for (row = 1; row < ISLAND_CELLS - 1; row++)
-        for (col = 1; col < ISLAND_CELLS - 1; col++) {
-            if (island->kind[row][col] != ISLAND_DEEP)
+    for (row = 1; row < cells - 1; row++)
+        for (col = 1; col < cells - 1; col++) {
+            cell = row * cells + col;
+            if (island->kind[cell] != ISLAND_DEEP)
                 continue;
-            for (i = -1; i <= 1; i++)
+            for (i = -cells; i <= cells; i += cells)
                 for (j = -1; j <= 1; j++)
-                    if (island->kind[row + i][col + j] == ISLAND_LAND)
-                        island->kind[row][col] = ISLAND_SHALLOW;
-            island->ground[row][col] = (unsigned char)(
+                    if (island->kind[cell + i + j] == ISLAND_LAND)
+                        island->kind[cell] = ISLAND_SHALLOW;
+            if (island->kind[cell] == ISLAND_DEEP)
+                continue;
+            island->ground[cell] = (unsigned char)(
                 ISLAND_WATER + open_corners(island, row, col));
-            island->shade[row][col] = 8;
-            island->colour[row][col] = (unsigned short)colours[ISLAND_WATER];
+            island->shade[cell] = 8;
+            island->colour[cell] = (unsigned short)colours[ISLAND_WATER];
         }
 }
 
-void island_make(Island *island, const int to_light[3])
+void island_make(Island *island, int cells, int *memory, IslandShape shape,
+                 const int to_light[3])
 {
+    int *height = memory;
     int row;
     int col;
     int h;
 
-    for (row = 0; row < ISLAND_SIDE; row++)
-        for (col = 0; col < ISLAND_SIDE; col++) {
-            h = raw_height(col * ISLAND_CELL - ISLAND_HALF,
-                           row * ISLAND_CELL - ISLAND_HALF);
+    island->cells = cells;
+    island->half = cells / 2 * ISLAND_CELL;
+    island->height = memory;
+    memory += (cells + 1) * (cells + 1);
+    island->colour = (unsigned short *)memory;
+    island->kind = (unsigned char *)(island->colour + cells * cells);
+    island->tree = island->kind + cells * cells;
+    island->ground = island->tree + cells * cells;
+    island->shade = island->ground + cells * cells;
+    for (row = 0; row <= cells; row++)
+        for (col = 0; col <= cells; col++) {
             /* Two cells of sea all round: one for the shallows, and one so
              * that the grid's edge never shows. */
-            if (h < 0 || row < 3 || row > ISLAND_CELLS - 3 || col < 3
-                || col > ISLAND_CELLS - 3)
-                h = 0;
-            island->height[row][col] = h;
+            h = 0;
+            if (row >= 3 && row <= cells - 3 && col >= 3 && col <= cells - 3)
+                h = shape(col * ISLAND_CELL - island->half,
+                          row * ISLAND_CELL - island->half);
+            *height++ = h < 0 ? 0 : h;
         }
-    for (row = 0; row < ISLAND_CELLS; row++)
-        for (col = 0; col < ISLAND_CELLS; col++)
+    for (row = 0; row < cells; row++)
+        for (col = 0; col < cells; col++)
             make_cell(island, row, col, to_light);
     make_shallows(island);
 }
 
 /* The cell along one axis, or -1 outside the grid. */
-static int cell_of(int v)
+static int cell_of(const Island *island, int v)
 {
-    v += FIX(ISLAND_HALF);
-    if (v < 0 || v >= FIX(2 * ISLAND_HALF))
+    v += FIX(island->half);
+    if (v < 0 || v >= FIX(2 * island->half))
         return -1;
     /* v / FIX(ISLAND_CELL), without the division, for each wave: 3277 / 65536
      * is close enough to 1 / 20 for numbers this small. */
@@ -203,16 +220,18 @@ static int cell_of(int v)
 
 int island_kind(const Island *island, int x, int z)
 {
-    int row = cell_of(z);
-    int col = cell_of(x);
+    int row = cell_of(island, z);
+    int col = cell_of(island, x);
 
-    return row < 0 || col < 0 ? ISLAND_DEEP : island->kind[row][col];
+    return row < 0 || col < 0 ? ISLAND_DEEP
+                              : island->kind[row * island->cells + col];
 }
 
 int island_ground(const Island *island, int x, int z)
 {
-    int row = cell_of(z);
-    int col = cell_of(x);
+    int row = cell_of(island, z);
+    int col = cell_of(island, x);
+    const int *h;
     int along; /* 0 to 1 across the cell */
     int up;
     int near_h;
@@ -220,12 +239,12 @@ int island_ground(const Island *island, int x, int z)
 
     if (row < 0 || col < 0)
         return 0;
-    along = (x + FIX(ISLAND_HALF - col * ISLAND_CELL)) / ISLAND_CELL;
-    up = (z + FIX(ISLAND_HALF - row * ISLAND_CELL)) / ISLAND_CELL;
-    near_h = island->height[row][col];
-    near_h += fix_mul(island->height[row][col + 1] - near_h, along);
-    far_h = island->height[row + 1][col];
-    far_h += fix_mul(island->height[row + 1][col + 1] - far_h, along);
+    along = (x + FIX(island->half - col * ISLAND_CELL)) / ISLAND_CELL;
+    up = (z + FIX(island->half - row * ISLAND_CELL)) / ISLAND_CELL;
+    h = &island->height[row * (island->cells + 1) + col];
+    near_h = h[0] + fix_mul(h[1] - h[0], along);
+    h += island->cells + 1;
+    far_h = h[0] + fix_mul(h[1] - h[0], along);
     return near_h + fix_mul(far_h - near_h, up);
 }
 
@@ -242,24 +261,25 @@ int island_ball(const Island *island, int row, int col, int cells, int tall,
     int k;
 
     for (k = 0; k < 3; k++) {
-        lo[k] = FIX(2 * ISLAND_HALF);
+        lo[k] = FIX(2 * island->half);
         hi[k] = -lo[k];
     }
     for (i = row; i < row + cells; i++)
         for (j = col; j < col + cells; j++) {
-            if (island->kind[i][j] == ISLAND_DEEP)
+            if (island->kind[i * island->cells + j] == ISLAND_DEEP)
                 continue;
             for (k = 0; k < 4; k++) { /* its corners */
-                at[0] = FIX((j + (k & 1)) * ISLAND_CELL - ISLAND_HALF);
-                at[1] = island->height[i + (k >> 1)][j + (k & 1)];
-                at[2] = FIX((i + (k >> 1)) * ISLAND_CELL - ISLAND_HALF);
+                at[0] = FIX((j + (k & 1)) * ISLAND_CELL - island->half);
+                at[1] = island->height[(i + (k >> 1)) * (island->cells + 1) + j
+                                       + (k & 1)];
+                at[2] = FIX((i + (k >> 1)) * ISLAND_CELL - island->half);
                 if (at[0] < lo[0])
                     lo[0] = at[0];
                 if (at[0] > hi[0])
                     hi[0] = at[0];
                 if (at[1] < lo[1])
                     lo[1] = at[1];
-                if (island->tree[i][j])
+                if (island->tree[i * island->cells + j])
                     at[1] += tall;
                 if (at[1] > hi[1])
                     hi[1] = at[1];
@@ -293,6 +313,37 @@ void strips_order(int *order, int count, int lo, int size, int eye)
         order[n++] = i;
     for (i = count - 1; i >= own; i--)
         order[n++] = i;
+}
+
+static int magnitude(int v)
+{
+    return v < 0 ? -v : v;
+}
+
+int strips_in_view(int axes[3][3], int axis, int eye, int far, int lo,
+                   int size, int count, int *first)
+{
+    /* The view is a pyramid from the eye. These are the middle of its base,
+     * and how far the base reaches to each side of that. */
+    int ahead = fix_mul(axes[2][axis], far);
+    int aside = fix_mul(magnitude(axes[0][axis]) * (SCREEN_W / 2) / VIEW_DIST
+                            + magnitude(axes[1][axis]) * (SCREEN_H / 2)
+                                  / VIEW_DIST,
+                        far);
+    int from = ahead - aside < 0 ? ahead - aside : 0;
+    int to = ahead + aside > 0 ? ahead + aside : 0;
+    int last;
+
+    /* In units, with one more at each end for rounding. */
+    from = ((eye + from) >> 16) - 1 - lo;
+    to = ((eye + to) >> 16) + 1 - lo;
+    if (to < 0 || from >= size * count)
+        return 0;
+    *first = from > 0 ? from / size : 0;
+    last = to / size;
+    if (last >= count)
+        last = count - 1;
+    return last - *first + 1;
 }
 
 /* At most 200 units down at 1 away, which is 40,000 pixels. */

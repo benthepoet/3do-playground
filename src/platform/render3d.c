@@ -64,7 +64,8 @@ static u32 whole_pre1[TEXTURE_LEVELS];
 static u32 shade_pixc[9];
 static const unsigned short *palette; /* the one that the list last loads */
 static int split_steep;
-static int fogged;
+static int fog_end; /* 0 without fog */
+static int fog_nearer; /* than FOG_END */
 
 static const Texture *face_texture; /* the face being added */
 static const unsigned short *face_colours; /* its palette */
@@ -210,12 +211,13 @@ void render_begin(const int eye[3], int axes[3][3])
     cel_dropped = 0;
     palette = NULL;
     split_steep = 1;
-    fogged = 0;
+    fog_end = 0;
 }
 
-void render_fog(int on)
+void render_fog(int end)
 {
-    fogged = on;
+    fog_end = end;
+    fog_nearer = FOG_END - end;
 }
 
 void render_split(int for_perspective)
@@ -638,16 +640,17 @@ static __inline void set_face(const Texture *texture, int shade, int bends)
 /* After set_face, how it looks from z away in the fog. */
 static void fade_face(s32 z)
 {
-    face_level = fog_level((int)z);
+    face_level = fog_level((int)z + fog_nearer);
     face_shade = fog_shade(face_shade, face_level);
     face_colours = face_texture->faded[face_level];
 }
 
 unsigned int render_faded(int point, unsigned int rgb15)
 {
-    if (!fogged)
+    if (!fog_end)
         return rgb15;
-    return fog_colour(rgb15, fog_level((int)projected[point][2]));
+    return fog_colour(rgb15, fog_level((int)projected[point][2]
+                                       + fog_nearer));
 }
 
 /* The engine keeps the last palette that it loaded. */
@@ -946,8 +949,8 @@ void render_card(int top, int foot, int half, const Texture *texture,
     int level = 0;
 
     set_face(texture, shade, 0);
-    if (fogged) {
-        if (projected[foot][2] >= FOG_END)
+    if (fog_end) {
+        if (projected[foot][2] >= fog_end)
             return;
         fade_face(projected[foot][2]);
         shade = face_shade;
@@ -1003,7 +1006,7 @@ void render_card(int top, int foot, int half, const Texture *texture,
 /* A cell without its picture. */
 static void add_plain(int first, int side, unsigned int rgb15)
 {
-    if (fogged)
+    if (fog_end)
         rgb15 = fog_colour(rgb15, face_level);
     render_grid_cell(first, side, rgb15);
 }
@@ -1073,10 +1076,10 @@ void render_grid_picture(int first, int side, const Texture *texture,
     if (o[0] & o[1] & o[side] & o[side + 1])
         return;
     set_face(texture, shade, 1);
-    if (fogged) {
-        if (projected[first][2] >= FOG_END && projected[first + 1][2] >= FOG_END
-            && projected[first + side][2] >= FOG_END
-            && projected[first + side + 1][2] >= FOG_END)
+    if (fog_end) {
+        if (projected[first][2] >= fog_end && projected[first + 1][2] >= fog_end
+            && projected[first + side][2] >= fog_end
+            && projected[first + side + 1][2] >= fog_end)
             return;
         fade_face(projected[first][2]);
         shade = face_shade;
