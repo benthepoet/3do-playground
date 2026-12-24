@@ -8,14 +8,17 @@
 
 /* In points.s, which has these numbers written out. */
 #if SCREEN_W != 320 || SCREEN_H != 240 || VIEW_GUARD != 4 || VIEW_DIST != 200 \
-    || VIEW_NEAR != 65536
+    || VIEW_GUARD_PIXELS != 800 || VIEW_NEAR != 65536
 #error points.s must change too
 #endif
 #if OUT_LEFT != 1 || OUT_RIGHT != 2 || OUT_TOP != 4 || OUT_BOTTOM != 8
 #error points.s must change too
 #endif
 
-#define POINTS_MOST 64 /* in one call; the result has room for 255 */
+#define POINTS_MOST 64 /* in one call */
+#if POINTS_MOST > 255
+#error the result of points_pixels has 8 bits for the count
+#endif
 
 /* Move points, 1 or more of them, by the same vector. */
 void points_place(s32 *to, const int *from, int count, const int by[3]);
