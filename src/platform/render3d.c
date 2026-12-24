@@ -12,6 +12,7 @@
 #include "core/shade.h"
 #include "core/texture.h"
 #include "core/view.h"
+#include "platform/cells.h"
 #include "platform/display.h"
 #include "platform/log.h"
 #include "platform/points.h"
@@ -37,12 +38,9 @@
 /* A cell of a grid is drawn from this size of its picture. Few cells are small
  * enough for the next. */
 #define GRID_LEVEL 1
-#define GRID_BITS  (TEXTURE_BITS - GRID_LEVEL)
-
-/* Pixels that a cell with a picture reaches over its neighbours: more to the
- * right and down, where the engine leaves off a little early. */
-#define GRID_MORE 2
-#define GRID_LESS 1
+#if CELL_BITS != TEXTURE_BITS - GRID_LEVEL
+#error CELL_BITS is for another size
+#endif
 
 static CCB *cels;
 static u32 *cel_pixels; /* PIXEL_WORDS for each cel */
@@ -62,6 +60,7 @@ static u32 picture_pre1;
 static u32 whole_pre0[TEXTURE_LEVELS];
 static u32 whole_pre1[TEXTURE_LEVELS];
 static u32 shade_pixc[9];
+static unsigned char fog_shades[FOG_LEVELS][9]; /* what fog_shade gives */
 static const unsigned short *palette; /* the one that the list last loads */
 static int split_steep;
 static int fog_end; /* 0 without fog */
@@ -93,9 +92,10 @@ static mat33f16 turn;       /* object, then view */
 static mat33f16 *placed_by; /* what the last points went through */
 static int placed_count;
 
+/* With room to prepare one more, before it is known to be needed. */
 static s32 cels_size(void)
 {
-    return (s32)cel_max * (s32)sizeof(CCB);
+    return ((s32)cel_max + 1) * (s32)sizeof(CCB);
 }
 
 static s32 pixels_size(void)
@@ -135,6 +135,7 @@ Err render_open(int max_cels)
     CCB *picture;
     Err err;
     int i;
+    int level;
 
     err = OpenMathFolio();
     if (err < 0)
@@ -179,8 +180,11 @@ Err render_open(int max_cels)
         whole_pre0[i] = size_pre0(TEXTURE_SIZE >> i);
         whole_pre1[i] = size_pre1(TEXTURE_SIZE >> i, texture_stride(i));
     }
-    for (i = 1; i <= 8; i++)
+    for (i = 1; i <= 8; i++) {
         shade_pixc[i] = pixc_of(i);
+        for (level = 0; level < FOG_LEVELS; level++)
+            fog_shades[level][i] = (unsigned char)fog_shade(i, level);
+    }
     return 0;
 }
 
@@ -703,7 +707,7 @@ static __inline void set_face(const Texture *texture, int shade, int bends)
 static void fade_face(s32 z)
 {
     face_level = fog_level((int)z + fog_nearer);
-    face_shade = fog_shade(face_shade, face_level);
+    face_shade = fog_shades[face_level][face_shade];
     face_colours = face_texture->faded[face_level];
 }
 
@@ -741,11 +745,11 @@ static __inline void grid_reach(int way, int other, int *corner, int *opposite)
     if (size_of(way) * 2 < size_of(other))
         return;
     if (way > 0) {
-        *corner = GRID_MORE;
-        *opposite = -GRID_LESS;
+        *corner = CELL_MORE;
+        *opposite = -CELL_LESS;
     } else if (way < 0) {
-        *corner = -GRID_LESS;
-        *opposite = GRID_MORE;
+        *corner = -CELL_LESS;
+        *opposite = CELL_MORE;
     }
 }
 
@@ -1059,12 +1063,6 @@ void render_card(int top, int foot, int half, const Texture *texture,
     use_palette(cel);
 }
 
-/* On the screen, a cell about this thin is drawn plain. It is on the crest of
- * a hill, where part of a cell that bends may be turned away. The picture would
- * leave that part out, and what is behind the hill would show between it and
- * the next cell. */
-#define THIN_PIXELS 4
-
 /* A cell without its picture. */
 static void add_plain(int first, int side, unsigned int rgb15)
 {
@@ -1091,7 +1089,7 @@ static void add_grid_pieces(int first, int side, unsigned int rgb15)
         c[i].outside = outside[v];
     }
     /* By each corner in turn, as a cell bends. If they don't agree, it is a
-     * sliver on a crest: see THIN_PIXELS. */
+     * sliver on a crest: see CELL_THIN. */
     for (i = 0; i < 4; i++)
         away += view_faces_away(&c[i].p, &c[(i + 1) & 3].p, &c[(i + 3) & 3].p);
     if (away == 4)
@@ -1103,131 +1101,74 @@ static void add_grid_pieces(int first, int side, unsigned int rgb15)
     add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 }
 
-/* Most cells take the path to the end, in one place for the same reason as
- * render_grid_cell. */
+/* 1 if a cell's four corners all lie in thick fog. */
+static __inline int all_hidden(const vec3f16 *p, int side)
+{
+    return p[0][2] >= fog_end && p[1][2] >= fog_end
+           && p[side][2] >= fog_end && p[side + 1][2] >= fog_end;
+}
+
+/* Most cells take the path to the end. */
 void render_grid_picture(int first, int side, const Texture *texture,
                          int shade, unsigned int rgb15)
 {
     const unsigned char *o = &outside[first];
     const unsigned char *g = &good[first];
-    const int *sx = &screen_x[first];
-    const int *sy = &screen_y[first];
-    const s32 (*p)[3];
+    const int *sx;
+    const int *sy;
+    const vec3f16 *p = (const vec3f16 *)&projected[first];
     CCB *cel;
-    s32 x;
-    s32 y;
-    s32 across_x;
-    s32 across_y;
-    int x0;
-    int y0;
-    int x1;
-    int y1;
-    int x2;
-    int y2;
-    int x3;
-    int y3;
-    int down_x; /* from corner 0 to 2, and from 1 to 3 */
-    int down_y;
-    int up_x;
-    int up_y;
-    int wide;
-    int high;
-    int over_x[4];
-    int over_y[4];
+    int length;
+    int x[4];
+    int y[4];
 
     if (o[0] & o[1] & o[side] & o[side + 1])
         return;
+    if (fog_end && all_hidden(p, side))
+        return;
     set_face(texture, shade, 1);
-    if (fog_end) {
-        if (projected[first][2] >= fog_end && projected[first + 1][2] >= fog_end
-            && projected[first + side][2] >= fog_end
-            && projected[first + side + 1][2] >= fog_end)
-            return;
-        /* By its middle: a corner of a large cell is too near or too far. */
-        fade_face((projected[first][2] + projected[first + side + 1][2]) >> 1);
-        shade = face_shade;
-    }
+    /* By its middle: a corner of a large cell is too near or too far. */
+    if (fog_end)
+        fade_face((p[0][2] + p[side + 1][2]) >> 1);
     if (!all_good && !(g[0] && g[1] && g[side] && g[side + 1])) {
         add_grid_pieces(first, side, rgb15);
         return;
     }
-    x3 = sx[0];
-    x2 = sx[1];
-    x0 = sx[side];
-    x1 = sx[side + 1];
-    y3 = sy[0];
-    y2 = sy[1];
-    y0 = sy[side];
-    y1 = sy[side + 1];
-    down_x = x2 - x0;
-    down_y = y2 - y0;
-    up_x = x3 - x1;
-    up_y = y3 - y1;
-    /* About the size on the screen, from the diagonals. */
-    wide = size_of(down_x);
-    high = size_of(down_y);
-    if (size_of(up_x) > wide)
-        wide = size_of(up_x);
-    if (size_of(up_y) > high)
-        high = size_of(up_y);
-    if (down_x * up_y - up_x * down_y
-        <= THIN_PIXELS * (wide > high ? wide : high)) {
-        over_x[0] = x0; /* as good a place as any */
-        over_x[1] = x1;
-        over_x[2] = x2;
-        over_x[3] = x3;
-        over_y[0] = y0;
-        over_y[1] = y1;
-        over_y[2] = y2;
-        over_y[3] = y3;
-        if (!view_halves_away(over_x, over_y))
+    sx = &screen_x[first];
+    sy = &screen_y[first];
+    cel = &cels[cel_count]; /* there is one to spare */
+    length = cells_place(&cel->ccb_XPos, sx, sy, side);
+#ifdef DEBUG
+    cells_check_place(length, &cel->ccb_XPos, sx, sy, side);
+#endif
+    if (length == 0) {
+        x[0] = sx[side];
+        x[1] = sx[side + 1];
+        x[2] = sx[1];
+        x[3] = sx[0];
+        y[0] = sy[side];
+        y[1] = sy[side + 1];
+        y[2] = sy[1];
+        y[3] = sy[0];
+        if (!view_halves_away(x, y))
             add_plain(first, side, rgb15);
         return;
     }
-    if (split_steep && (wide > STEEP_PIXELS || high > STEEP_PIXELS)) {
-        p = (const s32 (*)[3])&projected[first];
-        if (steep_way((int)p[side][2], (int)p[side + 1][2], (int)p[1][2],
-                      (int)p[0][2])) {
-            add_grid_pieces(first, side, rgb15);
-            return;
-        }
+    if (length > STEEP_PIXELS && split_steep
+        && steep_way((int)p[side][2], (int)p[side + 1][2], (int)p[1][2],
+                     (int)p[0][2])) {
+        add_grid_pieces(first, side, rgb15);
+        return;
     }
     if (cel_count == cel_max) {
         cel_dropped++;
         return;
     }
-    cel = &cels[cel_count++];
-
-    /* Move each corner out, at right angles to the diagonal between its two
-     * neighbours. (Moving them all right and down, as view_widen does, moves
-     * an edge that slopes that way along itself, and leaves holes.) A
-     * diagonal that is nearly level or upright moves them one way only. */
-    grid_reach(down_y, down_x, &over_x[1], &over_x[3]);
-    grid_reach(-down_x, down_y, &over_y[1], &over_y[3]);
-    grid_reach(up_y, up_x, &over_x[2], &over_x[0]);
-    grid_reach(-up_x, up_y, &over_y[2], &over_y[0]);
-    x = (s32)x0 + over_x[0];
-    y = (s32)y0 + over_y[0];
-    across_x = (s32)x1 + over_x[1] - x;
-    across_y = (s32)y1 + over_y[1] - y;
-    cel->ccb_XPos = x << 16;
-    cel->ccb_YPos = y << 16;
-    cel->ccb_HDX = across_x << (20 - GRID_BITS);
-    cel->ccb_HDY = across_y << (20 - GRID_BITS);
-    x = (s32)x3 + over_x[3] - x;
-    y = (s32)y3 + over_y[3] - y;
-    cel->ccb_VDX = x << (16 - GRID_BITS);
-    cel->ccb_VDY = y << (16 - GRID_BITS);
-    x = (cel->ccb_XPos >> 16) + x; /* corner 3 again */
-    y = (cel->ccb_YPos >> 16) + y;
-    cel->ccb_HDDX = ((s32)x2 + over_x[2] - x - across_x)
-                    << (20 - 2 * GRID_BITS);
-    cel->ccb_HDDY = ((s32)y2 + over_y[2] - y - across_y)
-                    << (20 - 2 * GRID_BITS);
+    cel_count++;
     cel->ccb_SourcePtr = (CelData *)&texture->words[texture_start(GRID_LEVEL)];
     cel->ccb_PRE0 = whole_pre0[GRID_LEVEL];
     cel->ccb_PRE1 = whole_pre1[GRID_LEVEL];
-    cel->ccb_PIXC = shade_pixc[shade];
+    cel->ccb_PIXC = shade_pixc[face_shade];
     use_palette(cel);
 }
 

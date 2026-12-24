@@ -624,13 +624,13 @@ static void draw_tree(int n)
     }
 }
 
-static void draw_cell(int first, int cell)
+static __inline void draw_cell(const Island *of, int first, int side, int cell)
 {
     if (pictures == NULL)
-        render_grid_cell(first, BLOCK_SIDE, island.colour[cell]);
+        render_grid_cell(first, side, of->colour[cell]);
     else
-        render_grid_picture(first, BLOCK_SIDE, &pictures[island.ground[cell]],
-                            island.shade[cell], island.colour[cell]);
+        render_grid_picture(first, side, &pictures[of->ground[cell]],
+                            of->shade[cell], of->colour[cell]);
 }
 
 /* The trees in the four small cells of a coarse one, whose first is at row and
@@ -672,10 +672,7 @@ static void draw_coarse_block(int block_row, int block_col)
             if (coarse_island.kind[cell] == ISLAND_DEEP)
                 continue;
             first = rows[i] * COARSE_SIDE + cols[j];
-            render_grid_picture(first, COARSE_SIDE,
-                                &pictures[coarse_island.ground[cell]],
-                                coarse_island.shade[cell],
-                                coarse_island.colour[cell]);
+            draw_cell(&coarse_island, first, COARSE_SIDE, cell);
             corner = b->points[first];
             draw_coarse_trees(b, rows[i] * 2, cols[j] * 2,
                               camera.pos[2] < corner[2] + FIX(ISLAND_CELL),
@@ -736,7 +733,7 @@ static void draw_block(int block_row, int block_col, int edges)
             cell = first_cell + row * island.cells + col;
             if (island.kind[cell] == ISLAND_DEEP)
                 continue;
-            draw_cell(row * BLOCK_SIDE + col, cell);
+            draw_cell(&island, row * BLOCK_SIDE + col, BLOCK_SIDE, cell);
             if (b->trees[row][col] != 0) /* it stands inside this cell */
                 draw_tree(b->trees[row][col]);
         }
