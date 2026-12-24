@@ -4,7 +4,7 @@
  *
  * P: stop the waves, or start them; with C, turn the camera a sixteenth of a
  * circle. X: show or hide the time that a frame takes; with C, and with
- * pictures, change the trees between solid ones and cards. The rest is in
+ * pictures, change the trees between cards and solid ones. The rest is in
  * core/camera.h. */
 #include "experiments/experiment.h"
 
@@ -246,7 +246,7 @@ static Err open_island(int with_pictures)
     island_make(&island, to_light);
     if (with_pictures)
         make_pictures();
-    cards = 0;
+    cards = pictures != NULL; /* the flat island has no picture for them */
     make_blocks();
     camera_init(&camera, REACH, CLEAR);
     camera.pos[1] = FIX(9);
