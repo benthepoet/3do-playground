@@ -1,14 +1,13 @@
 #ifndef CORE_ISLAND_H
 #define CORE_ISLAND_H
 
-/* An island as a square grid of heights around 0, 0, with the sea at height 0.
- * Row 0 is at the smallest z, and column 0 at the smallest x. */
+/* Land as a square grid of heights around 0, 0, with the sea at height 0. One
+ * island, or many. Row 0 is at the smallest z, and column 0 at the smallest x.
+ */
 
-#define ISLAND_CELLS 16 /* along each side */
-#define ISLAND_SIDE  (ISLAND_CELLS + 1)
+#define ISLAND_CELLS 16 /* along each side of the single island */
 #define ISLAND_CELL  5  /* units */
-#define ISLAND_HALF  (ISLAND_CELLS / 2 * ISLAND_CELL)
-#define ISLAND_TOP   16 /* units: nothing is higher, trees included */
+#define ISLAND_TOP   16 /* units: nothing is higher */
 
 #define ISLAND_DEEP    0 /* open sea: nothing to draw */
 #define ISLAND_SHALLOW 1 /* the ring of sea around the land */
@@ -30,16 +29,35 @@
 #define ISLAND_OPEN_BOTTOM_LEFT  8
 
 typedef struct Island {
-    int height[ISLAND_SIDE][ISLAND_SIDE]; /* 16.16, never below the sea */
-    unsigned char kind[ISLAND_CELLS][ISLAND_CELLS];
-    unsigned char tree[ISLAND_CELLS][ISLAND_CELLS]; /* 1 where one stands */
-    unsigned char ground[ISLAND_CELLS][ISLAND_CELLS];
-    unsigned char shade[ISLAND_CELLS][ISLAND_CELLS]; /* as shade_eighths */
-    unsigned short colour[ISLAND_CELLS][ISLAND_CELLS]; /* RGB15, lit */
+    int cells; /* along each side; even, and at most 64 */
+    int half;  /* the length of half a side, in units */
+    int *height; /* 16.16, never below the sea; cells + 1 to a row */
+    /* The rest have cells to a row. */
+    unsigned short *colour; /* RGB15, lit */
+    unsigned char *kind;
+    unsigned char *tree; /* 1 where one stands */
+    unsigned char *ground;
+    unsigned char *shade; /* as shade_eighths */
 } Island;
 
-/* The same island every time. to_light is a 16.16 unit vector. */
-void island_make(Island *island, const int to_light[3]);
+/* The memory that island_make fills. */
+#define ISLAND_BYTES(cells) \
+    (((cells) + 1) * ((cells) + 1) * 4 + (cells) * (cells) * 6)
+
+/* The ground at x and z in units, 16.16, with the sea bed below 0. */
+typedef int (*IslandShape)(int x, int z);
+
+/* The single island. */
+int island_height(int x, int z);
+
+/* A smooth hill, for a shape: tall at its middle, and 0 from radius on, all in
+ * units. x and z are from its middle. The result is 16.16. */
+int island_hill(int x, int z, int radius, int tall);
+
+/* The same land every time. The grid's edge is always sea. to_light is a 16.16
+ * unit vector. */
+void island_make(Island *island, int cells, int *memory, IslandShape shape,
+                 const int to_light[3]);
 
 /* The height of the ground, or 0 at sea, at any x and z, 16.16. */
 int island_ground(const Island *island, int x, int z);
@@ -58,6 +76,13 @@ int island_ball(const Island *island, int row, int col, int cells, int tall,
  * in this order, and columns in this order within each, never paint a cell
  * of a height map over one that hides it. */
 void strips_order(int *order, int count, int lo, int size, int eye);
+
+/* Which of count strips, along the axis x (0) or z (2), can hold anything in
+ * view that is less than far deep. Returns how many, and sets the first. lo
+ * and size are as for strips_order, but in units. eye is the eye's place on
+ * the axis, and far a depth, both 16.16. axes comes from rotate_axes. */
+int strips_in_view(int axes[3][3], int axis, int eye, int far, int lo,
+                   int size, int count, int *first);
 
 /* The screen row at which a level sea lies distance away, straight ahead of
  * an eye that is height above it. 16.16. A distance of 0 means the horizon.

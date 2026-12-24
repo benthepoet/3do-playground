@@ -75,10 +75,10 @@ void render_grid_picture(int first, int side, const Texture *texture,
 void render_card(int top, int foot, int half, const Texture *texture,
                  int shade);
 
-/* 1: cells and cards with pictures fade with distance, by each picture's faded
- * palettes, and are left out from FOG_END on. render_begin sets it back to
- * 0. */
-void render_fog(int on);
+/* Cells and cards with pictures fade with distance, by each picture's faded
+ * palettes, and are left out from end on, 16.16. The fade is as long as that of
+ * core/fog.h. 0 is for no fog, and render_begin sets it back to that. */
+void render_fog(int end);
 
 /* For anything else in the fog: a colour, faded as far as a point of the last
  * render_points is. Without fog, the same colour. */
