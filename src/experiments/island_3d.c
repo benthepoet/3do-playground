@@ -1,5 +1,6 @@
 /* A green island in the sea, from a map of heights, and the same camera as the
- * other 3D experiments, which stays above the ground.
+ * other 3D experiments, which stays above the ground. It is two experiments:
+ * in flat colours, and with pictures on the ground.
  *
  * P: stop the waves, or start them; with C, turn the camera a sixteenth of a
  * circle. X: show or hide the time that a frame takes. The rest is in
@@ -15,6 +16,7 @@
 #include "core/rotate.h"
 #include "core/screen.h"
 #include "core/shade.h"
+#include "core/texture.h"
 #include "core/ticks.h"
 #include "experiments/frame_time.h"
 #include "platform/clock.h"
@@ -22,7 +24,7 @@
 #include "platform/log.h"
 #include "platform/render3d.h"
 
-#define MAX_CELS 256
+#define MAX_CELS 384
 #define SKY      RGB15(11, 18, 28)
 
 #define REACH FIX(42) /* just past the grid; the far corner is 118 away */
@@ -83,7 +85,13 @@ typedef struct Block {
     int points[RENDER_MAX_POINTS][3];
 } Block;
 
+/* By ISLAND_SAND and so on. */
+static void (*const makers[ISLAND_GROUNDS])(Texture *) = {
+    texture_sand, texture_grass, texture_woods, texture_rock, texture_water
+};
+
 static Island island;
+static Texture *pictures; /* ISLAND_GROUNDS of them, or NULL: flat colours */
 static Block *blocks; /* BLOCKS rows of BLOCKS */
 static int wave_points[WAVE_BATCH * 4][3];
 static Camera camera;
@@ -154,7 +162,43 @@ static s32 blocks_size(void)
     return (s32)(BLOCKS * BLOCKS * sizeof(Block));
 }
 
-static Err island_open(void)
+static s32 pictures_size(void)
+{
+    return (s32)(ISLAND_GROUNDS * sizeof(Texture));
+}
+
+/* A cell that is too small for its picture gets the same colour plain, so that
+ * nothing changes much as it comes nearer. */
+static void make_pictures(void)
+{
+    unsigned int average[ISLAND_GROUNDS];
+    int i;
+    int j;
+
+    for (i = 0; i < ISLAND_GROUNDS; i++) {
+        makers[i](&pictures[i]);
+        average[i] = texture_average(&pictures[i]);
+    }
+    for (i = 0; i < ISLAND_CELLS; i++)
+        for (j = 0; j < ISLAND_CELLS; j++)
+            if (island.kind[i][j] != ISLAND_DEEP)
+                island.colour[i][j] = (unsigned short)shade_colour(
+                    average[island.ground[i][j]],
+                    island.shade[i][j] * (FIX_ONE / 8));
+}
+
+static void island_close(void)
+{
+    if (pictures != NULL)
+        FreeMem(pictures, pictures_size());
+    if (blocks != NULL)
+        FreeMem(blocks, blocks_size());
+    pictures = NULL;
+    blocks = NULL;
+    render_close();
+}
+
+static Err open_island(int with_pictures)
 {
     u32 now;
     Err err;
@@ -165,11 +209,15 @@ static Err island_open(void)
     if (err < 0)
         return err;
     blocks = (Block *)AllocMem(blocks_size(), MEMTYPE_ANY);
-    if (blocks == NULL) {
-        render_close();
+    if (with_pictures)
+        pictures = (Texture *)AllocMem(pictures_size(), MEMTYPE_CEL);
+    if (blocks == NULL || (with_pictures && pictures == NULL)) {
+        island_close();
         return NOMEM;
     }
     island_make(&island, to_light);
+    if (with_pictures)
+        make_pictures();
     for (i = 0; i < BLOCKS; i++)
         for (j = 0; j < BLOCKS; j++)
             make_block(&blocks[i * BLOCKS + j], i * BLOCK, j * BLOCK);
@@ -178,8 +226,7 @@ static Err island_open(void)
     camera.pos[2] = -REACH;
     err = clock_read(&now); /* the island took a while */
     if (err < 0) {
-        FreeMem(blocks, blocks_size());
-        render_close();
+        island_close();
         return err;
     }
     ticks_init(&ticks, (unsigned int)now);
@@ -328,6 +375,16 @@ static void draw_tree(int n)
     }
 }
 
+static void draw_cell(int first, int row, int col)
+{
+    if (pictures == NULL)
+        render_grid_cell(first, BLOCK_SIDE, island.colour[row][col]);
+    else
+        render_grid_picture(first, BLOCK_SIDE,
+                            &pictures[island.ground[row][col]],
+                            island.shade[row][col], island.colour[row][col]);
+}
+
 static void draw_block(int block_row, int block_col)
 {
     int rows[BLOCK];
@@ -352,8 +409,8 @@ static void draw_block(int block_row, int block_col)
             col = cols[j];
             if (island.kind[first_row + row][first_col + col] == ISLAND_DEEP)
                 continue;
-            render_grid_cell(row * BLOCK_SIDE + col, BLOCK_SIDE,
-                             island.colour[first_row + row][first_col + col]);
+            draw_cell(row * BLOCK_SIDE + col, first_row + row,
+                      first_col + col);
             if (b->trees[row][col] != 0) /* it stands inside this cell */
                 draw_tree(b->trees[row][col]);
         }
@@ -430,6 +487,8 @@ static Err island_frame(const Pad *pad)
     err = draw_sea(axes);
     if (err < 0)
         return err;
+    if (pictures != NULL)
+        texture_ripple(&pictures[ISLAND_WATER], phase);
     draw_waves(axes);
     draw_island();
     err = render_end(&dropped);
@@ -442,12 +501,20 @@ static Err island_frame(const Pad *pad)
     return frame_time_draw(now, steps);
 }
 
-static void island_close(void)
+static Err flat_open(void)
 {
-    FreeMem(blocks, blocks_size());
-    render_close();
+    return open_island(0);
+}
+
+static Err textured_open(void)
+{
+    return open_island(1);
 }
 
 const Experiment island_3d = {
-    "3D island", island_open, island_frame, island_close
+    "3D island", flat_open, island_frame, island_close
+};
+
+const Experiment textured_island = {
+    "Textured island", textured_open, island_frame, island_close
 };

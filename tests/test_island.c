@@ -225,11 +225,36 @@ static void test_waves(void)
     CHECK_EQ(left_out > 0, 1);
 }
 
+/* What the pictures go by. */
+static void test_grounds(void)
+{
+    int seen = 0;
+    int row;
+    int col;
+    int ground;
+
+    for (row = 0; row < ISLAND_CELLS; row++)
+        for (col = 0; col < ISLAND_CELLS; col++) {
+            if (island.kind[row][col] == ISLAND_DEEP)
+                continue;
+            ground = island.ground[row][col];
+            seen |= 1 << ground;
+            CHECK_EQ(ground == ISLAND_WATER,
+                     island.kind[row][col] == ISLAND_SHALLOW);
+            CHECK_EQ(island.shade[row][col] >= 1, 1);
+            CHECK_EQ(island.shade[row][col] <= 8, 1);
+            if (island.tree[row][col])
+                CHECK_EQ(ground == ISLAND_GRASS || ground == ISLAND_WOODS, 1);
+        }
+    CHECK_EQ(seen, (1 << ISLAND_GROUNDS) - 1);
+}
+
 int main(void)
 {
     island_make(&island, to_light);
     test_shape();
     test_ground();
+    test_grounds();
     test_order();
     test_sea_row();
     test_waves();

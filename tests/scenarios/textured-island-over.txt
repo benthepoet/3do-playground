@@ -1,0 +1,40 @@
+# Fly low over the island, so that near ground is split into pieces and cut at
+# the eye. Then look back from the far side, from as high as the camera goes and
+# from as low. The stops are exact, so the pictures don't depend on the frame
+# rate.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 680:5:down
+press 720:5:a
+press 820:5:x
+press 840:5:p
+press 870:80:b
+press 970:500:up
+press 1490:180:a
+press 1680:250:c
+press 1690:5:p
+press 1715:5:p
+press 1740:5:p
+press 1765:5:p
+press 1790:5:p
+press 1815:5:p
+press 1840:5:p
+press 1865:5:p
+shot 1920 behind
+press 1950:300:b
+shot 2280 low
+
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048

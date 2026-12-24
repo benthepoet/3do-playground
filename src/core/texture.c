@@ -1,5 +1,6 @@
 #include "core/texture.h"
 
+#include "core/rotate.h"
 #include "core/shade.h"
 
 int texture_start(int level)
@@ -215,4 +216,154 @@ void texture_crate(Texture *t)
             put(t, 0, x, y, c);
         }
     finish(t);
+}
+
+/* 0 to 255, at the corners of squares, the same at both ends of the picture.
+ * step is the squares' side. */
+static int lattice(int x, int y, int step, int seed)
+{
+    int across = (x & (TEXTURE_SIZE - 1)) / step;
+    int down = (y & (TEXTURE_SIZE - 1)) / step;
+    unsigned int n = (unsigned int)(across * 89 + down * 157 + seed * 61 + 23);
+
+    n = n * n + (n >> 3) * 419;
+    return (int)(n >> 6 & 255);
+}
+
+/* The same, smoothly in between. step is a power of 2. */
+static int noise(int x, int y, int step, int seed)
+{
+    int u = x & (step - 1);
+    int v = y & (step - 1);
+    int top = lattice(x, y, step, seed) * (step - u)
+              + lattice(x + step, y, step, seed) * u;
+    int bottom = lattice(x, y + step, step, seed) * (step - u)
+                 + lattice(x + step, y + step, step, seed) * u;
+
+    return (top * (step - v) + bottom * v) / (step * step);
+}
+
+static int limit(int c)
+{
+    return c < 0 ? 0 : c > 15 ? 15 : c;
+}
+
+/* Patches, with short upright blades. */
+static void grass(Texture *t, unsigned int dark, unsigned int light)
+{
+    int x;
+    int y;
+    int c;
+
+    start(t);
+    ramp(t, dark, light);
+    for (y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++) {
+            c = 3 + (noise(x, y, 8, 1) * 2 + noise(x, y, 4, 2)) / 128;
+            c += speckle(x, y >> 1);
+            if (lattice(x, y >> 1, 1, 3) > 225)
+                c += 3;
+            put(t, 0, x, y, limit(c));
+        }
+    finish(t);
+}
+
+void texture_grass(Texture *t)
+{
+    grass(t, RGB15(5, 15, 3), RGB15(18, 31, 11));
+}
+
+void texture_woods(Texture *t)
+{
+    grass(t, RGB15(3, 12, 3), RGB15(15, 28, 10));
+}
+
+/* Low ridges, as the wind leaves them. */
+void texture_sand(Texture *t)
+{
+    int x;
+    int y;
+    int c;
+
+    start(t);
+    ramp(t, RGB15(21, 17, 9), RGB15(31, 29, 20));
+    for (y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++) {
+            c = angle_sin(y * (ANGLE_FULL / 8) + noise(x, y, 16, 4) * 24);
+            c = 6 + (c * 3 >> 16) + speckle(x, y);
+            put(t, 0, x, y, limit(c));
+        }
+    finish(t);
+}
+
+/* Lumps, with dark cracks between them. */
+void texture_rock(Texture *t)
+{
+    int x;
+    int y;
+    int c;
+    int crack;
+
+    start(t);
+    ramp(t, RGB15(6, 6, 6), RGB15(28, 27, 25));
+    for (y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++) {
+            crack = noise(x, y, 8, 5) - 128;
+            if (crack < 0)
+                crack = -crack;
+            c = 4 + noise(x, y, 4, 6) / 32 + (speckle(x, y) >> 1);
+            if (crack < 12)
+                c -= 4;
+            put(t, 0, x, y, limit(c));
+        }
+    finish(t);
+}
+
+void texture_water(Texture *t)
+{
+    int x;
+    int y;
+
+    start(t);
+    ramp(t, RGB15(4, 18, 22), RGB15(20, 30, 31)); /* to make the sizes by */
+    for (y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++)
+            put(t, 0, x, y, noise(x, y, 8, 7) / 8 & 15);
+    finish(t);
+    texture_ripple(t, 0);
+}
+
+void texture_ripple(Texture *t, int phase)
+{
+    static const unsigned short glint[4] = {
+        RGB15(19, 29, 30), RGB15(14, 27, 28), RGB15(11, 25, 27),
+        RGB15(9, 23, 25)
+    };
+    int bright = (phase & ANGLE_MASK) / (ANGLE_FULL / 16);
+    int away;
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        away = (i - bright) & 15;
+        if (away > 8)
+            away = 16 - away;
+        t->colours[i] = glint[away < 3 ? away : 3];
+    }
+}
+
+unsigned int texture_average(const Texture *t)
+{
+    unsigned int r = 32;
+    unsigned int g = 32;
+    unsigned int b = 32;
+    unsigned int c;
+    int i;
+
+    for (i = 0; i < 64; i++) { /* the smallest size */
+        c = t->colours[texture_pixel(t, TEXTURE_LEVELS - 1, i & 7, i >> 3)];
+        r += c >> 10 & 31;
+        g += c >> 5 & 31;
+        b += c & 31;
+    }
+    return RGB15(r >> 6, g >> 6, b >> 6);
 }

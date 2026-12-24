@@ -14,10 +14,20 @@
 #define ISLAND_SHALLOW 1 /* the ring of sea around the land */
 #define ISLAND_LAND    2
 
+/* What lies on a cell that isn't deep sea. */
+#define ISLAND_SAND    0
+#define ISLAND_GRASS   1
+#define ISLAND_WOODS   2
+#define ISLAND_ROCK    3
+#define ISLAND_WATER   4
+#define ISLAND_GROUNDS 5
+
 typedef struct Island {
     int height[ISLAND_SIDE][ISLAND_SIDE]; /* 16.16, never below the sea */
     unsigned char kind[ISLAND_CELLS][ISLAND_CELLS];
     unsigned char tree[ISLAND_CELLS][ISLAND_CELLS]; /* 1 where one stands */
+    unsigned char ground[ISLAND_CELLS][ISLAND_CELLS];
+    unsigned char shade[ISLAND_CELLS][ISLAND_CELLS]; /* as shade_eighths */
     unsigned short colour[ISLAND_CELLS][ISLAND_CELLS]; /* RGB15, lit */
 } Island;
 

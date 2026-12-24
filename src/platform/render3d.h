@@ -62,6 +62,12 @@ int render_band(int top, int bottom);
 void render_textured(const unsigned char corners[4], const Texture *texture,
                      int shade);
 
+/* render_grid_cell with a picture, whose top is at the larger z. shade is from
+ * shade_eighths. rgb15 is the plain colour, shaded already, for a cell too
+ * small to show the picture. */
+void render_grid_picture(int first, int side, const Texture *texture,
+                         int shade, unsigned int rgb15);
+
 /* 0: split only the faces that can't be drawn otherwise, so that the bent
  * pictures show. render_begin sets it back to 1. */
 void render_split(int for_perspective);
