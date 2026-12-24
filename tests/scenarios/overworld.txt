@@ -1,8 +1,10 @@
 # The overworld with the waves stopped: the first island, and then a flight over
 # the whole world until its edge stops the camera, which keeps preparing ground.
 # There it turns round to the last island, in fog that ends 48 units away, then
-# 56, 40, and without fog. The last shot looks along a diagonal, where the
-# corners of the view reach farthest. Back in the menu, no memory is missing.
+# 56, 40, and without fog. Then sideways to the corner, 8 blocks and more to the
+# west, where ground takes the places of what was there before. The view along a
+# diagonal is the one whose corners reach farthest. C and X must not change the
+# trees: that would log a line. Then the menu, and in again, as at the start.
 press 600:5:down
 press 620:5:down
 press 640:5:down
@@ -34,14 +36,33 @@ press 3460:5:p
 shot 3520 fog-40
 press 3540:5:p
 shot 3590 clear
-press 3620:80:c
-press 3630:5:p
-press 3670:5:p
-shot 3730 diagonal
-press 3750:30:l,r
-press 3760:5:x
-press 3880:5:a
-press 4120:5:p
+press 3620:950:r
+shot 4640 west
+press 4660:640:c
+press 4670:5:p
+press 4710:5:p
+press 4750:5:p
+press 4790:5:p
+press 4830:5:p
+press 4870:5:p
+press 4910:5:p
+press 4950:5:p
+press 4990:5:p
+press 5030:5:p
+press 5070:5:p
+press 5110:5:p
+press 5150:5:p
+press 5190:5:p
+press 5240:5:x
+press 5260:5:x
+shot 5360 diagonal
+press 5380:30:l,r
+press 5390:5:x
+press 5510:5:a
+press 5710:5:x
+press 5730:5:p
+shot 5790 reopened
+press 5810:5:p
 
 expect game: menu
 expect game: open Overworld
@@ -64,8 +85,22 @@ expect game: fog 40
 expect game: fog 0
 expect game: yaw 2304
 expect game: yaw 2560
+expect game: yaw 2816
+expect game: yaw 3072
+expect game: yaw 3328
+expect game: yaw 3584
+expect game: yaw 3840
+expect game: yaw 0
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
 expect game: closed Overworld, lost 0 bytes
 expect game: menu
 expect game: open Overworld
 expect game: waves 0
+expect game: camera 0 9 -150
+expect game: waves 1
 expect game: camera 0 9 -150

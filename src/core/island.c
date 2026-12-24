@@ -337,9 +337,11 @@ int strips_in_view(int axes[3][3], int axis, int eye, int far, int lo,
     /* In units, with one more at each end for rounding. */
     from = ((eye + from) >> 16) - 1 - lo;
     to = ((eye + to) >> 16) + 1 - lo;
+    *first = 0;
     if (to < 0 || from >= size * count)
         return 0;
-    *first = from > 0 ? from / size : 0;
+    if (from > 0)
+        *first = from / size;
     last = to / size;
     if (last >= count)
         last = count - 1;

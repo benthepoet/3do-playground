@@ -135,7 +135,7 @@ typedef struct World {
     int cells;
     IslandShape shape;
     int start_z; /* units; the camera starts at x = 0, and looks along z */
-    int far;     /* 0, or what is this far off isn't drawn, in fog or not */
+    int far;     /* 0, or blocks from here on aren't drawn, in fog or not */
     int fogs[4]; /* where it ends, for each press of the button; 0 is none */
 } World;
 
