@@ -65,6 +65,19 @@ int island_ground(const Island *island, int x, int z);
 /* ISLAND_DEEP outside the grid. */
 int island_kind(const Island *island, int x, int z);
 
+/* The same land with half as many cells to a side, each twice as long, to draw
+ * from far off. Such a cell has the look of the four that it covers, and to has
+ * no trees: they stand where they did. to is only for its arrays: the calls
+ * here that take a place are for cells of the usual size. */
+void island_coarsen(Island *to, const Island *from, int *memory);
+
+/* The coarse ground's height in the middle of a cell of the detailed grid. */
+int island_coarse_ground(const Island *coarse, int row, int col);
+
+/* The most that the coarse ground is above or below the detailed one, 16.16,
+ * in a square of cells of the detailed grid. All three are even. */
+int island_rough(const Island *island, int row, int col, int cells);
+
 /* A ball around what there is to draw in a square of cells, each side cells
  * long, with tall above the ground wherever a tree stands. Sets its middle and
  * returns its radius, 16.16, or 0 if there is only deep sea. */

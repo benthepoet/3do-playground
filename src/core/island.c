@@ -174,6 +174,18 @@ static void make_shallows(Island *island)
         }
 }
 
+static void lay_out(Island *island, int cells, int *memory)
+{
+    island->cells = cells;
+    island->height = memory;
+    memory += (cells + 1) * (cells + 1);
+    island->colour = (unsigned short *)memory;
+    island->kind = (unsigned char *)(island->colour + cells * cells);
+    island->tree = island->kind + cells * cells;
+    island->ground = island->tree + cells * cells;
+    island->shade = island->ground + cells * cells;
+}
+
 void island_make(Island *island, int cells, int *memory, IslandShape shape,
                  const int to_light[3])
 {
@@ -182,15 +194,8 @@ void island_make(Island *island, int cells, int *memory, IslandShape shape,
     int col;
     int h;
 
-    island->cells = cells;
+    lay_out(island, cells, memory);
     island->half = cells / 2 * ISLAND_CELL;
-    island->height = memory;
-    memory += (cells + 1) * (cells + 1);
-    island->colour = (unsigned short *)memory;
-    island->kind = (unsigned char *)(island->colour + cells * cells);
-    island->tree = island->kind + cells * cells;
-    island->ground = island->tree + cells * cells;
-    island->shade = island->ground + cells * cells;
     for (row = 0; row <= cells; row++)
         for (col = 0; col <= cells; col++) {
             /* Two cells of sea all round: one for the shallows, and one so
@@ -205,6 +210,124 @@ void island_make(Island *island, int cells, int *memory, IslandShape shape,
         for (col = 0; col < cells; col++)
             make_cell(island, row, col, to_light);
     make_shallows(island);
+}
+
+/* What the four cells from row and col on look like as one. */
+static void merge_cells(Island *to, int cell, const Island *from, int row,
+                        int col, int highest)
+{
+    static const int corner[4] = { /* of the sea, by the cell that has it */
+        ISLAND_OPEN_BOTTOM_LEFT, ISLAND_OPEN_BOTTOM_RIGHT,
+        ISLAND_OPEN_TOP_LEFT, ISLAND_OPEN_TOP_RIGHT
+    };
+    int counts[ISLAND_WATER];
+    int ground = 0;
+    int land = 0;
+    int shade = 0;
+    int trees = 0;
+    int open = 0;
+    int part;
+    int i;
+
+    for (i = 0; i < ISLAND_WATER; i++)
+        counts[i] = 0;
+    for (i = 0; i < 4; i++) {
+        part = (row + (i >> 1)) * from->cells + col + (i & 1);
+        if (from->kind[part] == ISLAND_LAND) {
+            land++;
+            shade += from->shade[part];
+            trees += from->tree[part];
+            counts[from->ground[part]]++;
+        } else if (from->kind[part] == ISLAND_DEEP
+                   || ((from->ground[part] - ISLAND_WATER) & corner[i])) {
+            open += corner[i];
+        }
+    }
+    to->tree[cell] = 0;
+    if (land >= 3 || trees > 0 || highest > FIX(1)) {
+        for (i = 1; i < ISLAND_WATER; i++)
+            if (counts[i] > counts[ground])
+                ground = i;
+        to->kind[cell] = ISLAND_LAND;
+        to->ground[cell] = (unsigned char)ground;
+        to->shade[cell] = (unsigned char)((shade + (land >> 1)) / land);
+    } else if (open < ISLAND_GROUNDS - 1 - ISLAND_WATER) {
+        to->kind[cell] = ISLAND_SHALLOW;
+        to->ground[cell] = (unsigned char)(ISLAND_WATER + open);
+        to->shade[cell] = 8;
+    } else {
+        to->kind[cell] = ISLAND_DEEP;
+        return;
+    }
+    to->colour[cell] = (unsigned short)shade_colour(
+        colours[to->ground[cell] < ISLAND_WATER ? ground : ISLAND_WATER],
+        to->shade[cell] * (FIX_ONE / 8));
+}
+
+void island_coarsen(Island *to, const Island *from, int *memory)
+{
+    int cells = from->cells / 2;
+    const int *h;
+    int highest;
+    int row;
+    int col;
+    int i;
+
+    lay_out(to, cells, memory);
+    to->half = from->half;
+    for (row = 0; row <= cells; row++)
+        for (col = 0; col <= cells; col++)
+            to->height[row * (cells + 1) + col] =
+                from->height[row * 2 * (from->cells + 1) + col * 2];
+    for (row = 0; row < cells; row++)
+        for (col = 0; col < cells; col++) {
+            h = &to->height[row * (cells + 1) + col];
+            highest = 0;
+            for (i = 0; i < 4; i++)
+                if (h[(i >> 1) * (cells + 1) + (i & 1)] > highest)
+                    highest = h[(i >> 1) * (cells + 1) + (i & 1)];
+            merge_cells(to, row * cells + col, from, row * 2, col * 2,
+                        highest);
+        }
+}
+
+int island_coarse_ground(const Island *coarse, int row, int col)
+{
+    /* Three quarters of the way to the corner on its own side. */
+    int side = coarse->cells + 1;
+    const int *h = &coarse->height[((row + 1) >> 1) * side + ((col + 1) >> 1)];
+    int down = row & 1 ? -side : side;
+    int across = col & 1 ? -1 : 1;
+
+    return (9 * h[0] + 3 * h[across] + 3 * h[down] + h[down + across]) >> 4;
+}
+
+int island_rough(const Island *island, int row, int col, int cells)
+{
+    int side = island->cells + 1;
+    int most = 0;
+    int gap;
+    int i;
+    int j;
+    int down;
+    int across;
+    const int *h;
+
+    for (i = 0; i <= cells; i++)
+        for (j = 0; j <= cells; j++) {
+            /* A point that the coarse ground lacks lies halfway between two
+             * that it has, or in the middle of four. */
+            h = &island->height[(row + i) * side + col + j];
+            down = i & 1 ? side : 0;
+            across = j & 1;
+            gap = h[0] - ((h[-down - across] + h[down - across]
+                           + h[across - down] + h[across + down]) >> 2);
+            if (gap < 0)
+                gap = -gap;
+            if (gap > most)
+                most = gap;
+        }
+    return most;
 }
 
 /* The cell along one axis, or -1 outside the grid. */

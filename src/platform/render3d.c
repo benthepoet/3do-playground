@@ -1081,7 +1081,8 @@ void render_grid_picture(int first, int side, const Texture *texture,
             && projected[first + side][2] >= fog_end
             && projected[first + side + 1][2] >= fog_end)
             return;
-        fade_face(projected[first][2]);
+        /* By its middle: a corner of a large cell is too near or too far. */
+        fade_face((projected[first][2] + projected[first + side + 1][2]) >> 1);
         shade = face_shade;
     }
     if (!all_good && !(g[0] && g[1] && g[side] && g[side + 1])) {
