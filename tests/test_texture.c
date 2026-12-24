@@ -90,6 +90,10 @@ static void test_water(void)
         differ += a.colours[i] != b.colours[i];
     }
     CHECK_EQ(differ > 0, 1);
+    /* Blocks of 2 by 2, so the middle size is the same picture. */
+    for (i = 0; i < 32 * 32; i++)
+        CHECK_EQ(texture_pixel(&a, 0, i & 31, i >> 5),
+                 texture_pixel(&a, 1, (i & 31) >> 1, i >> 6));
     /* The smaller sizes take single pixels of the largest. */
     for (i = 0; i < 16 * 16; i++)
         CHECK_EQ(texture_pixel(&a, 1, i & 15, i >> 4),

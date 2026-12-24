@@ -322,17 +322,22 @@ void texture_rock(Texture *t)
     finish(t);
 }
 
+/* In blocks of 2 by 2, or its smooth curves look finer than the other
+ * grounds, which are all grain. */
 void texture_water(Texture *t)
 {
     int x;
     int y;
     int i;
+    int c;
 
     start(t);
-    ramp(t, RGB15(4, 18, 22), RGB15(20, 30, 31)); /* finish needs some colours */
+    texture_ripple(t, 0); /* finish needs some colours */
     for (y = 0; y < TEXTURE_SIZE; y++)
-        for (x = 0; x < TEXTURE_SIZE; x++)
-            put(t, 0, x, y, noise(x, y, 8, 7) / 8 & 15);
+        for (x = 0; x < TEXTURE_SIZE; x++) {
+            c = noise(x & ~1, y & ~1, 8, 7) / 8 + speckle(x >> 1, y >> 1) * 2;
+            put(t, 0, x, y, c & 15);
+        }
     finish(t);
     /* The average of two heights that go round means nothing, so the smaller
      * sizes take single pixels instead. */
@@ -340,14 +345,16 @@ void texture_water(Texture *t)
         for (y = 0; y < TEXTURE_SIZE >> i; y++)
             for (x = 0; x < TEXTURE_SIZE >> i; x++)
                 put(t, i, x, y, texture_pixel(t, 0, x << i, y << i));
-    texture_ripple(t, 0);
 }
 
 void texture_ripple(Texture *t, int phase)
 {
-    static const unsigned short glint[4] = {
-        RGB15(19, 29, 30), RGB15(14, 27, 28), RGB15(11, 25, 27),
-        RGB15(9, 23, 25)
+    /* From the brightest to the darkest, half way round. Between the sand and
+     * the open sea, and with no sharp step, so that no lines show. */
+    static const unsigned short glint[9] = {
+        RGB15(11, 24, 28), RGB15(11, 24, 28), RGB15(10, 23, 27),
+        RGB15(9, 21, 27), RGB15(8, 20, 26), RGB15(7, 19, 25),
+        RGB15(6, 17, 25), RGB15(5, 16, 24), RGB15(5, 16, 24)
     };
     int bright = (phase & ANGLE_MASK) / (ANGLE_FULL / 16);
     int away;
@@ -355,9 +362,7 @@ void texture_ripple(Texture *t, int phase)
 
     for (i = 0; i < 16; i++) {
         away = (i - bright) & 15;
-        if (away > 8)
-            away = 16 - away;
-        t->colours[i] = glint[away < 3 ? away : 3];
+        t->colours[i] = glint[away > 8 ? 16 - away : away];
     }
 }
 
