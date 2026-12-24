@@ -36,3 +36,21 @@ int fog_shade(int shade, int level)
         return shade;
     return 8 - ((8 - shade) * (FOG_LEVELS - 1 - level) >> 3);
 }
+
+/* It closes in 1 s at most, and opens in 4, so that neither shows much. Between
+ * the two times nothing changes, or it would never rest. */
+#define SLOW   31000 /* microseconds. A picture has 33,333 */
+#define QUICK  27000
+#define CLOSER (FIX_ONE / 2) /* a picture */
+#define WIDER  (FIX_ONE / 8)
+
+int fog_adapt(int end, int wanted, unsigned int usec)
+{
+    if (usec > SLOW)
+        end -= CLOSER;
+    else if (usec < QUICK)
+        end += WIDER;
+    if (end < FOG_NEAREST)
+        end = FOG_NEAREST;
+    return end > wanted ? wanted : end;
+}

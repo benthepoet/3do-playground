@@ -169,7 +169,7 @@ static int block_rows; /* of the whole grid, and as many columns */
 static Texture *pictures; /* PICTURES of them, or NULL: flat colours */
 static Faded *faded; /* with pictures */
 static int fog_choice; /* of world->fogs */
-static int fog; /* where it ends, or 0 */
+static int fog; /* where it ends, or 0. No farther than the choice */
 static int cards; /* the trees are cards, not solid */
 static Block *blocks; /* NEAR rows of NEAR */
 static int wave_points[WAVE_BATCH * 4][3];
@@ -879,6 +879,7 @@ static Err island_frame(const Pad *pad)
 {
     int axes[3][3];
     u32 now;
+    u32 done;
     Err err;
     int steps;
     int dropped;
@@ -909,6 +910,15 @@ static Err island_frame(const Pad *pad)
         was_dropped = 1;
         kprintf(LOG "no room for %d cels\n", dropped);
     }
+    err = clock_read(&done);
+    if (err < 0)
+        return err;
+    /* With the waves stopped, nothing may depend on the time, as scenarios
+     * need. */
+    if (fog)
+        fog = rolling && world->far ? fog_adapt(fog, world->fogs[fog_choice],
+                                                (unsigned int)(done - now))
+                                    : world->fogs[fog_choice];
     return frame_time_draw(now, steps);
 }
 
