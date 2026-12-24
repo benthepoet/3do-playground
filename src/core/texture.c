@@ -224,28 +224,30 @@ void texture_crate(Texture *t)
 }
 
 /* 0 to 255, at the corners of squares, the same at both ends of the picture.
- * step is the squares' side. */
-static int lattice(int x, int y, int step, int seed)
+ * The squares' side is 1 << bits: these run so often that divisions took most
+ * of the time to make a picture. */
+static int lattice(int x, int y, int bits, int seed)
 {
-    int across = (x & (TEXTURE_SIZE - 1)) / step;
-    int down = (y & (TEXTURE_SIZE - 1)) / step;
+    int across = (x & (TEXTURE_SIZE - 1)) >> bits;
+    int down = (y & (TEXTURE_SIZE - 1)) >> bits;
     unsigned int n = (unsigned int)(across * 89 + down * 157 + seed * 61 + 23);
 
     n = n * n + (n >> 3) * 419;
     return (int)(n >> 6 & 255);
 }
 
-/* The same, smoothly in between. step is a power of 2. */
-static int noise(int x, int y, int step, int seed)
+/* The same, smoothly in between. */
+static int noise(int x, int y, int bits, int seed)
 {
+    int step = 1 << bits;
     int u = x & (step - 1);
     int v = y & (step - 1);
-    int top = lattice(x, y, step, seed) * (step - u)
-              + lattice(x + step, y, step, seed) * u;
-    int bottom = lattice(x, y + step, step, seed) * (step - u)
-                 + lattice(x + step, y + step, step, seed) * u;
+    int top = lattice(x, y, bits, seed) * (step - u)
+              + lattice(x + step, y, bits, seed) * u;
+    int bottom = lattice(x, y + step, bits, seed) * (step - u)
+                 + lattice(x + step, y + step, bits, seed) * u;
 
-    return (top * (step - v) + bottom * v) / (step * step);
+    return (top * (step - v) + bottom * v) >> (2 * bits);
 }
 
 static int limit(int c)
@@ -264,9 +266,9 @@ static void grass(Texture *t, unsigned int dark, unsigned int light)
     ramp(t, dark, light);
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 0; x < TEXTURE_SIZE; x++) {
-            c = 3 + (noise(x, y, 8, 1) * 2 + noise(x, y, 4, 2)) / 128;
+            c = 3 + (noise(x, y, 3, 1) * 2 + noise(x, y, 2, 2)) / 128;
             c += speckle(x, y >> 1);
-            if (lattice(x, y >> 1, 1, 3) > 225)
+            if (lattice(x, y >> 1, 0, 3) > 225)
                 c += 3;
             put(t, 0, x, y, limit(c));
         }
@@ -294,7 +296,7 @@ void texture_sand(Texture *t)
     ramp(t, RGB15(21, 17, 9), RGB15(31, 29, 20));
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 0; x < TEXTURE_SIZE; x++) {
-            c = angle_sin(y * (ANGLE_FULL / 8) + noise(x, y, 16, 4) * 24);
+            c = angle_sin(y * (ANGLE_FULL / 8) + noise(x, y, 4, 4) * 24);
             c = 6 + (c * 3 >> 16) + speckle(x, y);
             put(t, 0, x, y, limit(c));
         }
@@ -313,10 +315,10 @@ void texture_rock(Texture *t)
     ramp(t, RGB15(6, 6, 6), RGB15(28, 27, 25));
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 0; x < TEXTURE_SIZE; x++) {
-            crack = noise(x, y, 8, 5) - 128;
+            crack = noise(x, y, 3, 5) - 128;
             if (crack < 0)
                 crack = -crack;
-            c = 4 + noise(x, y, 4, 6) / 32 + (speckle(x, y) >> 1);
+            c = 4 + noise(x, y, 2, 6) / 32 + (speckle(x, y) >> 1);
             if (crack < 12)
                 c -= 4;
             put(t, 0, x, y, limit(c));
@@ -366,7 +368,7 @@ void texture_waters(Texture waters[TEXTURE_WATERS])
     texture_ripple(waters, 0); /* finish needs some colours */
     for (y = 0; y < TEXTURE_SIZE; y += 2)
         for (x = 0; x < TEXTURE_SIZE; x += 2) {
-            c = noise(x, y, 8, 7) / 8 + speckle(x >> 1, y >> 1) * 2;
+            c = noise(x, y, 3, 7) / 8 + speckle(x >> 1, y >> 1) * 2;
             for (i = 0; i < 4; i++)
                 put(waters, 0, x + (i & 1), y + (i >> 1), 1 + c % LIGHT);
         }
@@ -388,8 +390,8 @@ void texture_waters(Texture waters[TEXTURE_WATERS])
             near_corner[3] = (16 - x) * y;
             /* A block is there up to this openness, 40 to 230: patches, with
              * ragged edges. */
-            most = 40 + (noise(x * 2, y * 2, 8, 8)
-                         + lattice(x * 2, y * 2, 2, 9) * 2) / 4;
+            most = 40 + (noise(x * 2, y * 2, 3, 8)
+                         + lattice(x * 2, y * 2, 1, 9) * 2) / 4;
             dark = 1 + LIGHT + (texture_pixel(waters, 1, x, y) - 1) / 2;
             for (i = 1; i < TEXTURE_WATERS; i++) {
                 open = 0;
