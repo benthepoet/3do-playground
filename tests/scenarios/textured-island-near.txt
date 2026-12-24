@@ -1,6 +1,7 @@
-# Down at the sea, where the nearest cells are split to look straight: few of the
-# stops that are exact show one. The waves stand still in the shot: how far they
-# and the ripples have come depends on the frame rate.
+# Down at the sea. First a cell that is near, but not steep enough to split.
+# Then one at the right edge that is split to look straight: of the stops that
+# are exact, this shows the most of one. The waves stand still in the shots: how
+# far they and the ripples have come depends on the frame rate.
 press 600:5:down
 press 620:5:down
 press 640:5:down
@@ -10,22 +11,23 @@ press 720:5:a
 press 820:5:x
 press 840:5:p
 press 870:150:b
-press 1040:345:c
+press 1040:390:c
 press 1050:5:p
-press 1075:5:p
-press 1100:5:p
-press 1125:5:p
-press 1150:5:p
-press 1175:5:p
-press 1200:5:p
-press 1225:5:p
-press 1250:5:p
-press 1275:5:p
-press 1300:5:p
-press 1325:5:p
-press 1350:5:p
-shot 1435 split
-press 1455:5:p
+shot 1110 whole
+press 1130:5:p
+press 1155:5:p
+press 1180:5:p
+press 1205:5:p
+press 1230:5:p
+press 1255:5:p
+press 1280:5:p
+press 1305:5:p
+press 1330:5:p
+press 1355:5:p
+press 1380:5:p
+press 1405:5:p
+shot 1480 split
+press 1500:5:p
 
 expect game: menu
 expect game: open Textured island
