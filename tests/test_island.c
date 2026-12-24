@@ -5,6 +5,7 @@
 #include "core/island.h"
 #include "core/rotate.h"
 #include "core/screen.h"
+#include "core/view.h"
 
 static const int to_light[3] = { -35747, 35747, -41705 };
 
@@ -150,6 +151,80 @@ static void test_sea_row(void)
     }
 }
 
+/* 1 if a point at sea level is on the screen. */
+static int on_screen(int axes[3][3], const int eye[3], int x, int z)
+{
+    int d[3];
+    int p[3];
+    int i;
+
+    d[0] = x - eye[0];
+    d[1] = -eye[1];
+    d[2] = z - eye[2];
+    for (i = 0; i < 3; i++)
+        p[i] = (fix_mul(d[0], axes[i][0]) + fix_mul(d[1], axes[i][1])
+                + fix_mul(d[2], axes[i][2])) >> 8;
+    if (p[2] < VIEW_NEAR >> 8)
+        return 0;
+    for (i = 0; i < 2; i++)
+        if (p[i] < 0)
+            p[i] = -p[i];
+    return p[0] * VIEW_DIST <= p[2] * (SCREEN_W / 2)
+           && p[1] * VIEW_DIST <= p[2] * (SCREEN_H / 2);
+}
+
+/* 1 if any part of the widest wave shows. */
+static int wave_shows(int axes[3][3], const int eye[3], int x, int z)
+{
+    int part;
+
+    for (part = -4; part <= 4; part++)
+        if (on_screen(axes, eye, x + part * FIX_ONE / 2, z + FIX_ONE / 4)
+            || on_screen(axes, eye, x + part * FIX_ONE / 2, z - FIX_ONE / 4))
+            return 1;
+    return 0;
+}
+
+/* No wave that shows is left out, at any pitch. Looking down along one, its
+ * end can show although its middle is behind the eye. */
+static void test_waves(void)
+{
+    int axes[3][3];
+    int eye[3];
+    int pitch;
+    int yaw;
+    int x;
+    int z;
+    int i;
+    int kept;
+    int lost = 0;
+    int behind = 0;
+    int left_out = 0;
+
+    eye[0] = FIX(7);
+    eye[2] = FIX(-20);
+    for (eye[1] = FIX(3); eye[1] <= CAMERA_HIGH; eye[1] += FIX(8))
+        for (yaw = 0; yaw < ANGLE_FULL; yaw += 171)
+            for (pitch = -CAMERA_PITCH; pitch <= CAMERA_PITCH; pitch += 85) {
+                rotate_axes(axes, yaw, pitch);
+                for (i = 0; i < 31 * 31; i++) {
+                    x = eye[0] + FIX(i % 31 * 2 - 30) + FIX_ONE / 3;
+                    z = eye[2] + FIX(i / 31 * 2 - 30) + FIX_ONE / 5;
+                    kept = wave_may_show(axes, eye, x, z);
+                    left_out += !kept;
+                    if (!wave_shows(axes, eye, x, z))
+                        continue;
+                    lost += !kept;
+                    behind += fix_mul(x - eye[0], axes[2][0])
+                                  + fix_mul(z - eye[2], axes[2][2])
+                              < 0;
+                }
+            }
+    CHECK_EQ(lost, 0);
+    CHECK_EQ(behind > 0, 1);
+    CHECK_EQ(left_out > 0, 1);
+}
+
 int main(void)
 {
     island_make(&island, to_light);
@@ -157,5 +232,6 @@ int main(void)
     test_ground();
     test_order();
     test_sea_row();
+    test_waves();
     return check_done("test_island");
 }

@@ -190,30 +190,55 @@ static Err island_open(void)
     return 0;
 }
 
-static void draw_band(int top, int bottom, unsigned int rgb15)
+static void draw_rows(int top, int bottom, unsigned int rgb15)
 {
     if (render_band(top, bottom))
         render_paint(rgb15);
 }
 
+/* The bands fill most of the screen, and as cels they took a third of the
+ * frame. So pages of VRAM do what they can, and cels only the edges. */
+static Err draw_band(int top, int bottom, unsigned int rgb15)
+{
+    int from;
+    int to;
+    Err err;
+
+    if (top < 0)
+        top = 0;
+    if (bottom > SCREEN_H)
+        bottom = SCREEN_H;
+    if (top >= bottom)
+        return 0;
+    from = top;
+    to = bottom;
+    err = display_fill(&from, &to, rgb15);
+    draw_rows(top, from, rgb15);
+    draw_rows(to, bottom, rgb15);
+    return err;
+}
+
 /* The camera never rolls, so the horizon, and any line on the sea that is
  * level with it, is a row of the screen. That makes the sea a few flat bands
- * that never overlap, which cost no more than one screen of pixels. */
-static void draw_sea(int axes[3][3])
+ * that never overlap. */
+static Err draw_sea(int axes[3][3])
 {
     int row = sea_row(axes, camera.pos[1], 0);
     int next;
     int i;
+    Err err;
 
-    draw_band(row - 2 * HAZE_ROWS, row - HAZE_ROWS, HAZE_HIGH);
-    draw_band(row - HAZE_ROWS, row, HAZE_LOW);
-    for (i = 0; i < SEA_BANDS; i++) {
+    err = draw_band(row - 2 * HAZE_ROWS, row - HAZE_ROWS, HAZE_HIGH);
+    if (err >= 0)
+        err = draw_band(row - HAZE_ROWS, row, HAZE_LOW);
+    for (i = 0; i < SEA_BANDS && err >= 0; i++) {
         next = i + 1 < SEA_BANDS
                    ? sea_row(axes, camera.pos[1], sea[i + 1].distance)
                    : SCREEN_H;
-        draw_band(row, next, sea[i].rgb15);
+        err = draw_band(row, next, sea[i].rgb15);
         row = next;
     }
+    return err;
 }
 
 static void draw_wave_batch(int count)
@@ -223,7 +248,8 @@ static void draw_wave_batch(int count)
 
     if (count == 0)
         return;
-    render_points((const int (*)[3])wave_points, count * 4, origin, NULL);
+    if (!render_points((const int (*)[3])wave_points, count * 4, origin, NULL))
+        return;
     for (i = 0; i < count * 4; i += 4) {
         c[0] = (unsigned char)i;
         c[1] = (unsigned char)(i + 1);
@@ -268,10 +294,8 @@ static void draw_waves(int axes[3][3])
                 continue;
             x = FIX(col * WAVE_GAP + (k & 7));
             z = FIX(row * WAVE_GAP + (k >> 3 & 7)) + s;
-            /* Behind the eye, or no open sea. In whole units, which is near
-             * enough. */
-            if (((x - camera.pos[0]) >> 16) * (axes[2][0] >> 8)
-                        + ((z - camera.pos[2]) >> 16) * (axes[2][2] >> 8) < 0
+            /* Before the work of placing it. */
+            if (!wave_may_show(axes, camera.pos, x, z)
                 || island_kind(&island, x, z) != ISLAND_DEEP)
                 continue;
             wide = FIX_ONE + s;
@@ -309,7 +333,6 @@ static void draw_block(int block_row, int block_col)
     int rows[BLOCK];
     int cols[BLOCK];
     const Block *b = &blocks[block_row * BLOCKS + block_col];
-    unsigned char c[4];
     int first_row = block_row * BLOCK;
     int first_col = block_col * BLOCK;
     int i;
@@ -317,7 +340,8 @@ static void draw_block(int block_row, int block_col)
     int row;
     int col;
 
-    render_points((const int (*)[3])b->points, b->count, origin, NULL);
+    if (!render_points((const int (*)[3])b->points, b->count, origin, NULL))
+        return;
     strips_order(rows, BLOCK, b->points[0][2], FIX(ISLAND_CELL),
                  camera.pos[2]);
     strips_order(cols, BLOCK, b->points[0][0], FIX(ISLAND_CELL),
@@ -328,12 +352,8 @@ static void draw_block(int block_row, int block_col)
             col = cols[j];
             if (island.kind[first_row + row][first_col + col] == ISLAND_DEEP)
                 continue;
-            c[3] = (unsigned char)(row * BLOCK_SIDE + col);
-            c[2] = (unsigned char)(c[3] + 1);
-            c[0] = (unsigned char)(c[3] + BLOCK_SIDE);
-            c[1] = (unsigned char)(c[0] + 1);
-            if (render_bent_face(c))
-                render_paint(island.colour[first_row + row][first_col + col]);
+            render_grid_cell(row * BLOCK_SIDE + col, BLOCK_SIDE,
+                             island.colour[first_row + row][first_col + col]);
             if (b->trees[row][col] != 0) /* it stands inside this cell */
                 draw_tree(b->trees[row][col]);
         }
@@ -407,7 +427,9 @@ static Err island_frame(const Pad *pad)
         return err;
     rotate_axes(axes, camera.yaw, camera.pitch);
     render_begin(camera.pos, axes);
-    draw_sea(axes);
+    err = draw_sea(axes);
+    if (err < 0)
+        return err;
     draw_waves(axes);
     draw_island();
     err = render_end(&dropped);

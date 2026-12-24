@@ -1,0 +1,56 @@
+# Look as steeply down as it goes, from a corner of the sea, with the waves
+# stopped. A wave shows although its middle is behind the eye: its end reaches
+# into view. The corner, the height and the turns are exact.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 700:5:a
+press 800:5:x
+press 820:5:p
+press 840:120:c
+press 850:5:p
+press 875:5:p
+press 900:5:p
+press 925:5:p
+press 970:260:up
+press 1240:120:a
+press 1370:330:c
+press 1380:5:p
+press 1405:5:p
+press 1430:5:p
+press 1455:5:p
+press 1480:5:p
+press 1505:5:p
+press 1530:5:p
+press 1555:5:p
+press 1580:5:p
+press 1605:5:p
+press 1630:5:p
+press 1655:5:p
+press 1710:240:c,down
+shot 1980 down
+press 2000:5:p
+
+expect game: menu
+expect game: open 3D island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048
+expect game: yaw 2304
+expect game: yaw 2560
+expect game: yaw 2816
+expect game: yaw 3072
+expect game: yaw 3328
+expect game: yaw 3584
+expect game: yaw 3840
+expect game: yaw 0
+expect game: waves 1
+expect game: camera 42 20 -42

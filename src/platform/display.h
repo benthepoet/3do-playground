@@ -13,6 +13,13 @@
 
 Err display_open(void);
 Err display_clear(unsigned int rgb15); /* as RGB15 in core/shade.h */
+
+/* Fill rows *top to *bottom - 1 as far as whole pages of VRAM allow, which is
+ * far faster than drawing. Narrows the two to the rows it has filled, or to
+ * none if there are too few to be worth it. The caller draws the others. Call
+ * it after display_clear and before display_draw. */
+Err display_fill(int *top, int *bottom, unsigned int rgb15);
+
 Err display_draw(CCB *cels);
 
 /* The system's 8-pixel font: always light grey on dark grey, whatever the pens
