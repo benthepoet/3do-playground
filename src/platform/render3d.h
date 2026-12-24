@@ -75,6 +75,15 @@ void render_grid_picture(int first, int side, const Texture *texture,
 void render_card(int top, int foot, int half, const Texture *texture,
                  int shade);
 
+/* 1: cells and cards with pictures fade with distance, by each picture's faded
+ * palettes, and are left out from FOG_END on. render_begin sets it back to
+ * 0. */
+void render_fog(int on);
+
+/* For anything else in the fog: a colour, faded as far as a point of the last
+ * render_points is. Without fog, the same colour. */
+unsigned int render_faded(int point, unsigned int rgb15);
+
 /* 0: split only the faces that can't be drawn otherwise, so that the bent
  * pictures show. render_begin sets it back to 1. */
 void render_split(int for_perspective);

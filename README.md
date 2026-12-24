@@ -94,6 +94,8 @@ You can fly through a crate. What is closest to the eye then turns blocky, and a
 
 Hold C and press X to change its trees between cards, one see-through picture each that always turns to face the camera, and solid ones of four flat sides.
 
+Hold L and R and press P for fog, or none. Everything fades with distance, and ground from 56 units on isn't drawn. The 3DO has no fog of its own, so each picture has a palette for each of eight steps (`src/core/fog.c`).
+
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 
 ## Adding an experiment

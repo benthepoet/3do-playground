@@ -8,6 +8,7 @@
 #include "string.h"
 
 #include "core/fix.h"
+#include "core/fog.h"
 #include "core/shade.h"
 #include "core/texture.h"
 #include "core/view.h"
@@ -61,10 +62,13 @@ static u32 picture_pre1;
 static u32 whole_pre0[TEXTURE_LEVELS];
 static u32 whole_pre1[TEXTURE_LEVELS];
 static u32 shade_pixc[9];
-static const Texture *palette; /* the one that the list last loads */
+static const unsigned short *palette; /* the one that the list last loads */
 static int split_steep;
+static int fogged;
 
 static const Texture *face_texture; /* the face being added */
+static const unsigned short *face_colours; /* its palette */
+static int face_level; /* of fog */
 static int face_shade;
 static int face_bends; /* its corners needn't lie in one plane */
 
@@ -206,7 +210,12 @@ void render_begin(const int eye[3], int axes[3][3])
     cel_dropped = 0;
     palette = NULL;
     split_steep = 1;
+    fogged = 0;
+}
 
+void render_fog(int on)
+{
+    fogged = on;
 }
 
 void render_split(int for_perspective)
@@ -616,15 +625,42 @@ static int log2_side(int side) /* a power of 2 */
     return n;
 }
 
-/* The engine keeps the last palette that it loaded. */
-static void use_palette(CCB *cel, const Texture *t)
+/* What the face being added looks like. Inline, for the sake of the cells
+ * without fog. */
+static __inline void set_face(const Texture *texture, int shade, int bends)
 {
+    face_texture = texture;
+    face_bends = bends;
+    face_shade = shade;
+    face_colours = texture->colours;
+}
+
+/* After set_face, how it looks from z away in the fog. */
+static void fade_face(s32 z)
+{
+    face_level = fog_level((int)z);
+    face_shade = fog_shade(face_shade, face_level);
+    face_colours = face_texture->faded[face_level];
+}
+
+unsigned int render_faded(int point, unsigned int rgb15)
+{
+    if (!fogged)
+        return rgb15;
+    return fog_colour(rgb15, fog_level((int)projected[point][2]));
+}
+
+/* The engine keeps the last palette that it loaded. */
+static void use_palette(CCB *cel)
+{
+    const unsigned short *colours = face_colours;
+
     cel->ccb_Flags = picture_flags;
-    if (t == palette)
+    if (colours == palette)
         return;
     cel->ccb_Flags |= CCB_LDPLUT;
-    cel->ccb_PLUTPtr = (void *)t->colours;
-    palette = t;
+    cel->ccb_PLUTPtr = (void *)colours;
+    palette = colours;
 }
 
 static __inline int size_of(int distance)
@@ -704,7 +740,7 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
     cel->ccb_PRE0 = size_pre0(h);
     cel->ccb_PRE1 = size_pre1(w, stride);
     cel->ccb_PIXC = pixc_of(face_shade);
-    use_palette(cel, t);
+    use_palette(cel);
 }
 
 #define UNKNOWN (-1)
@@ -825,8 +861,8 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         add_picture(x, y, u, v, w, h);
         return;
     }
-    i = face_texture->colours[texture_pixel(face_texture, CUT_LEVEL,
-                                            u >> CUT_LEVEL, v >> CUT_LEVEL)];
+    i = face_colours[texture_pixel(face_texture, CUT_LEVEL, u >> CUT_LEVEL,
+                                   v >> CUT_LEVEL)];
     if (i == 0) /* see-through */
         return;
     memcpy(&in[0], &a->p, sizeof(ViewPoint));
@@ -852,9 +888,7 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
     if (outside[corners[0]] & outside[corners[1]] & outside[corners[2]]
         & outside[corners[3]])
         return;
-    face_texture = texture;
-    face_shade = shade;
-    face_bends = 0;
+    set_face(texture, shade, 0); /* no fog for these */
     if (all_good
         || (good[corners[0]] && good[corners[1]] && good[corners[2]]
             && good[corners[3]])) {
@@ -911,15 +945,19 @@ void render_card(int top, int foot, int half, const Texture *texture,
     int high;
     int level = 0;
 
+    set_face(texture, shade, 0);
+    if (fogged) {
+        if (projected[foot][2] >= FOG_END)
+            return;
+        fade_face(projected[foot][2]);
+        shade = face_shade;
+    }
     if (!all_good && !(good[top] && good[foot])) {
         need_turned();
         card_corner(&c[0], top, -half);
         card_corner(&c[1], top, half);
         card_corner(&c[2], foot, half);
         card_corner(&c[3], foot, -half);
-        face_texture = texture;
-        face_shade = shade;
-        face_bends = 0;
         add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE,
                   TEXTURE_SIZE);
         return;
@@ -953,7 +991,7 @@ void render_card(int top, int foot, int half, const Texture *texture,
     cel->ccb_PRE0 = whole_pre0[level];
     cel->ccb_PRE1 = whole_pre1[level];
     cel->ccb_PIXC = shade_pixc[shade];
-    use_palette(cel, texture);
+    use_palette(cel);
 }
 
 /* On the screen, a cell about this thin is drawn plain. It is on the crest of
@@ -961,6 +999,14 @@ void render_card(int top, int foot, int half, const Texture *texture,
  * leave that part out, and what is behind the hill would show between it and
  * the next cell. */
 #define THIN_PIXELS 4
+
+/* A cell without its picture. */
+static void add_plain(int first, int side, unsigned int rgb15)
+{
+    if (fogged)
+        rgb15 = fog_colour(rgb15, face_level);
+    render_grid_cell(first, side, rgb15);
+}
 
 /* A cell that reaches past the eye, or is near enough to bend. */
 static void add_grid_pieces(int first, int side, unsigned int rgb15)
@@ -986,7 +1032,7 @@ static void add_grid_pieces(int first, int side, unsigned int rgb15)
     if (away == 4)
         return;
     if (away > 0) {
-        render_grid_cell(first, side, rgb15);
+        add_plain(first, side, rgb15);
         return;
     }
     add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
@@ -1026,9 +1072,15 @@ void render_grid_picture(int first, int side, const Texture *texture,
 
     if (o[0] & o[1] & o[side] & o[side + 1])
         return;
-    face_texture = texture;
-    face_shade = shade;
-    face_bends = 1;
+    set_face(texture, shade, 1);
+    if (fogged) {
+        if (projected[first][2] >= FOG_END && projected[first + 1][2] >= FOG_END
+            && projected[first + side][2] >= FOG_END
+            && projected[first + side + 1][2] >= FOG_END)
+            return;
+        fade_face(projected[first][2]);
+        shade = face_shade;
+    }
     if (!all_good && !(g[0] && g[1] && g[side] && g[side + 1])) {
         add_grid_pieces(first, side, rgb15);
         return;
@@ -1054,7 +1106,7 @@ void render_grid_picture(int first, int side, const Texture *texture,
         high = size_of(up_y);
     if (down_x * up_y - up_x * down_y
         <= THIN_PIXELS * (wide > high ? wide : high)) {
-        render_grid_cell(first, side, rgb15);
+        add_plain(first, side, rgb15);
         return;
     }
     if (split_steep && (wide > STEEP_PIXELS || high > STEEP_PIXELS)) {
@@ -1101,7 +1153,7 @@ void render_grid_picture(int first, int side, const Texture *texture,
     cel->ccb_PRE0 = whole_pre0[GRID_LEVEL];
     cel->ccb_PRE1 = whole_pre1[GRID_LEVEL];
     cel->ccb_PIXC = shade_pixc[shade];
-    use_palette(cel, texture);
+    use_palette(cel);
 }
 
 Err render_end(int *dropped)

@@ -1,6 +1,9 @@
 #ifndef CORE_TEXTURE_H
 #define CORE_TEXTURE_H
 
+#include "core/fog.h"
+#include "core/rotate.h"
+
 /* Square pictures for faces, in 16 colours, made by the code below. Each
  * comes in three sizes, because a far face costs less, and shimmers less,
  * when its picture is about as small as it looks. */
@@ -20,6 +23,9 @@
 typedef struct Texture {
     unsigned int words[TEXTURE_WORDS];
     unsigned short colours[16]; /* RGB15; 0 is see-through */
+    /* For fog, by fog_level, in memory for cels too. Whoever turns fog on
+     * points these at 16 colours each. */
+    const unsigned short *faded[FOG_LEVELS];
 } Texture;
 
 /* Where the pixels of a size, or of TEXTURE_MOVED, start in words, and the
@@ -59,6 +65,14 @@ void texture_tree(Texture *t);
 #define TEXTURE_WATERS 16
 void texture_waters(Texture waters[TEXTURE_WATERS]);
 void texture_ripple(Texture *t, int phase);
+
+/* The palettes that texture_ripple makes, and which one it makes for a phase.
+ * TEXTURE_RIPPLE_PHASE gives the first phase for a number, so it rounds up. */
+#define TEXTURE_RIPPLES 10
+#define TEXTURE_RIPPLE(phase) \
+    (((phase) & ANGLE_MASK) * TEXTURE_RIPPLES / ANGLE_FULL)
+#define TEXTURE_RIPPLE_PHASE(ripple) \
+    (((ripple) * ANGLE_FULL + TEXTURE_RIPPLES - 1) / TEXTURE_RIPPLES)
 
 /* The average colour, RGB15, for a face drawn without the picture. behind is
  * the colour that shows where the picture is see-through. */
