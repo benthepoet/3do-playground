@@ -13,6 +13,11 @@
 #include "core/view.h"
 #include "platform/display.h"
 #include "platform/log.h"
+#include "platform/points.h"
+
+#if RENDER_MAX_POINTS > POINTS_MOST
+#error points.c and points.s take fewer points
+#endif
 
 #define PIXEL_WORDS 2 /* a cel's row is never shorter */
 #define PIXC_AS_IS  0x1F001F00
@@ -232,68 +237,37 @@ static void need_turned(void)
     have_turned = 1;
 }
 
-/* These two run for every point of a scene, so they keep to locals and walk
- * with pointers: an access to a global array costs a load or two more. */
-static void place(const int (*points)[3], int count, const int o[3])
-{
-    const int *from = points[0];
-    s32 *to = placed[0];
-    int x = o[0];
-    int y = o[1];
-    int z = o[2];
-
-    do {
-        to[0] = (s32)from[0] + x;
-        to[1] = (s32)from[1] + y;
-        to[2] = (s32)from[2] + z;
-        from += 3;
-        to += 3;
-    } while (--count > 0);
-}
-
 /* The matrix call checks nothing. Behind the eye its x and y mean nothing. In
  * front they can't have wrapped: that takes |x| over 163 at the near plane,
  * and points are within 120. Sets all_good, and returns the OUT_ bits that all
  * of the points share. good is filled in only if some point isn't. */
 static int find_pixels(int count)
 {
-    const s32 *p = projected[0];
-    int *sx = screen_x;
-    int *sy = screen_y;
-    int shared = ~0;
-    int i;
-    int x;
-    int y;
-    int out;
+    int done = 0;
+    int shared = 0xFF;
+    int n;
 
     all_good = 1;
-    for (i = 0; i < count; i++, p += 3) {
-        x = (int)(p[0] >> 16);
-        y = (int)(p[1] >> 16);
-        if (p[2] < VIEW_NEAR
-            || (unsigned int)(x + VIEW_GUARD_PIXELS) > 2 * VIEW_GUARD_PIXELS
-            || (unsigned int)(y + VIEW_GUARD_PIXELS)
-                   > 2 * VIEW_GUARD_PIXELS) {
-            if (all_good) {
-                memset(good, 1, (size_t)count);
-                all_good = 0;
-            }
-            good[i] = 0;
-            continue;
+    for (;;) {
+        n = points_pixels(projected[done], &screen_x[done], &screen_y[done],
+                          count - done, &outside[done]);
+#ifdef DEBUG
+        points_check_pixels(n, projected[done], &screen_x[done],
+                            &screen_y[done], count - done, &outside[done]);
+#endif
+        shared &= n >> 8;
+        done += n & 0xFF;
+        if (done == count)
+            return shared;
+        /* It stopped at one that isn't good. */
+        if (all_good) {
+            memset(good, 1, (size_t)count);
+            all_good = 0;
         }
-        x = SCREEN_W / 2 + x;
-        y = SCREEN_H / 2 - y;
-        sx[i] = x;
-        sy[i] = y;
-        out = 0;
-        if ((unsigned int)x >= SCREEN_W)
-            out = x < 0 ? OUT_LEFT : OUT_RIGHT;
-        if ((unsigned int)y >= SCREEN_H)
-            out |= y < 0 ? OUT_TOP : OUT_BOTTOM;
-        outside[i] = (unsigned char)out;
-        shared &= out;
+        good[done] = 0;
+        if (++done == count)
+            return shared;
     }
-    return shared;
 }
 
 int render_points(const int (*points)[3], int count, const int pos[3],
@@ -328,7 +302,10 @@ int render_points(const int (*points)[3], int count, const int pos[3],
         MulMat33Mat33_F16(turn, object, view);
         job.mat = &turn;
     }
-    place(points, count, o);
+    points_place(placed[0], points[0], count, o);
+#ifdef DEBUG
+    points_check_place(placed[0], points[0], count, o);
+#endif
     placed_by = job.mat;
     placed_count = count;
     have_turned = 0;

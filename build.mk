@@ -45,9 +45,11 @@ MKS  := Makefile build.mk project.mk tools/armcc.sh
 all: test iso
 iso: $(ISO)
 
-# One after another, even under make -j: repro deletes what smoke uses.
+# One after another, even under make -j: repro deletes what smoke uses. The debug
+# build compares the assembly with C. It goes first, so that build/smoke is left
+# with the release build's screens.
 check:
-	@for t in lint test iso smoke repro; do $(MAKE) $$t SCENARIO= || exit 1; done
+	@for t in lint test iso "smoke DEBUG=1" smoke repro; do $(MAKE) $$t SCENARIO= || exit 1; done
 
 # Every object depends on every header of ours: simple, and never stale.
 $(OUT)/obj/%.o: src/%.c $(HDRS) $(MKS)

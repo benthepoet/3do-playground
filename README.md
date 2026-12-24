@@ -117,7 +117,7 @@ Run `make` on the host. It starts the container and runs the same target there. 
 | `make approve` | Saves the current screens as the approved pictures |
 | `make repro` | Builds twice and requires identical ISOs |
 | `make lint` | Checks the shell scripts |
-| `make check` | Everything CI runs: `lint`, `test`, `iso`, `smoke` and `repro` |
+| `make check` | Everything CI runs: `lint`, `test`, `iso`, `smoke` in the debug and the release build, and `repro` |
 | `make run` | Opens the ISO in RetroArch on your own machine. Needs RetroArch with the Opera core |
 | `make shell` | A shell in the container |
 | `make clean` | Deletes `build/` |
