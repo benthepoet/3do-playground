@@ -23,7 +23,6 @@
 #include "core/shade.h"
 #include "core/texture.h"
 #include "core/ticks.h"
-#include "core/view.h"
 #include "core/world.h"
 #include "experiments/frame_time.h"
 #include "platform/clock.h"
@@ -46,14 +45,9 @@
 #define TREE_POINTS  5
 #define CARD_POINTS  2 /* a tree as a card */
 
-/* A block far off in the overworld is COARSE cells a side, twice as long. That
- * starts at COARSE_FROM units, or farther where the ground is so uneven that
- * it would move by more than COARSE_PIXELS on the screen. */
-#define COARSE        (BLOCK / 2)
-#define COARSE_SIDE   (COARSE + 1)
-#define COARSE_FROM   28
-#define COARSE_SHORE  40 /* with a shore, whose line moves by a whole cell */
-#define COARSE_PIXELS 8
+/* A block far off in the overworld is COARSE cells a side, twice as long. */
+#define COARSE       (BLOCK / 2)
+#define COARSE_SIDE  (COARSE + 1)
 
 #define TREE_TALL FIX(3)
 #define TREE_WIDE (FIX_ONE * 5 / 4) /* half: inside its cell */
@@ -114,7 +108,8 @@ static const int origin[3] = { 0, 0, 0 };
 typedef struct Ball { /* around what there is to draw in a block */
     int middle[3];
     int radius; /* 0 if there is only deep sea */
-    int coarse; /* the square of the distance, in units, that this is from */
+    int coarse; /* from here on, the square of the distance in units from the
+                 * eye to the middle, on the level */
 } Ball;
 
 typedef struct Block {
@@ -127,15 +122,9 @@ typedef struct Block {
     int points[RENDER_MAX_POINTS][3];
 } Block;
 
-/* What draw_island does with a block, and its edges, by the smaller and the
- * larger row, then column. */
-#define SKIP        0
-#define DETAILED    1
-#define FAR_OFF     2
-#define EDGE_ROW    1
-#define EDGE_ROW_UP 2
-#define EDGE_COL    4
-#define EDGE_COL_UP 8
+/* What draw_island finds out about a block, as bits. */
+#define SHOWN   1
+#define FAR_OFF 2
 
 /* By ISLAND_SAND and so on, up to ISLAND_WATER. */
 static void (*const makers[ISLAND_WATER])(Texture *) = {
@@ -307,58 +296,12 @@ static Block *get_block(int block_row, int block_col, int coarse)
     return b;
 }
 
-/* A coarse block has every other point of an edge. The ones between go halfway
- * for as long as such a block is on the other side, or there would be holes. */
-static void bend_edges(Block *b, int edges)
-{
-    static const struct {
-        int first; /* point */
-        int step;
-    } lines[4] = {
-        { 0, 1 }, { BLOCK * BLOCK_SIDE, 1 }, { 0, BLOCK_SIDE },
-        { BLOCK, BLOCK_SIDE }
-    };
-    int (*p)[3];
-    int line;
-    int step;
-    int n;
-
-    if (b->bent == edges)
-        return;
-    for (line = 0; line < 4; line++) {
-        step = lines[line].step;
-        for (n = 1; n < BLOCK; n += 2) {
-            p = &b->points[lines[line].first + n * step];
-            if (edges >> line & 1)
-                p[0][1] = (p[-step][1] + p[step][1]) >> 1;
-            else
-                p[0][1] = island.height[(b->row * BLOCK
-                                         + (line < 2 ? (line & 1) * BLOCK : n))
-                                            * (island.cells + 1)
-                                        + b->col * BLOCK
-                                        + (line < 2 ? n : (line & 1) * BLOCK)];
-        }
-    }
-    b->bent = edges;
-}
-
 static void forget_blocks(void)
 {
     int i;
 
     for (i = 0; i < NEAR * NEAR; i++)
         blocks[i].row = -1;
-}
-
-static int has_shore(int row, int col)
-{
-    int i;
-
-    for (i = 0; i < BLOCK * BLOCK; i++)
-        if (island.kind[(row + i / BLOCK) * island.cells + col + i % BLOCK]
-            == ISLAND_SHALLOW)
-            return 1;
-    return 0;
 }
 
 static void make_balls(void)
@@ -370,15 +313,13 @@ static void make_balls(void)
 
     for (i = 0; i < block_rows; i++)
         for (j = 0; j < block_rows; j++) {
-            b->radius = island_ball(&island, i * BLOCK, j * BLOCK, BLOCK,
-                                    TREE_TALL, b->middle);
+            b->radius = island_ball(&island,
+                                    world->far ? &coarse_island : NULL,
+                                    i * BLOCK, j * BLOCK, BLOCK, TREE_TALL,
+                                    b->middle);
             if (world->far) {
-                away = (island_rough(&island, i * BLOCK, j * BLOCK, BLOCK)
-                        >> 8) * VIEW_DIST / COARSE_PIXELS >> 8;
-                if (away < COARSE_FROM)
-                    away = COARSE_FROM;
-                if (away < COARSE_SHORE && has_shore(i * BLOCK, j * BLOCK))
-                    away = COARSE_SHORE;
+                away = island_coarse_from(&island, i * BLOCK, j * BLOCK,
+                                          BLOCK);
                 b->coarse = away * away;
             }
             b++;
@@ -753,7 +694,11 @@ static void draw_block(int block_row, int block_col, int edges)
     int row;
     int col;
 
-    bend_edges(b, edges);
+    if (b->bent != edges) {
+        island_bend(&island, block_row * BLOCK, block_col * BLOCK, BLOCK,
+                    edges, b->points);
+        b->bent = edges;
+    }
     if (!render_points((const int (*)[3])b->points, b->count, origin, NULL))
         return;
     strips_order(rows, BLOCK, b->points[0][2], FIX(ISLAND_CELL),
@@ -785,22 +730,27 @@ static int near_blocks(int axes[3][3], int axis, int far, int *first)
                           BLOCK_UNITS, block_rows, first);
 }
 
-static int how_to_draw(const Ball *b, int far)
+static int look_at(const Ball *b, int far)
 {
+    int how = 0;
     int depth;
     int x;
     int z;
 
-    if (b->radius == 0 || !render_sees(b->middle, b->radius, &depth)
-        || (far && depth - b->radius >= far))
-        return SKIP;
-    if (!world->far)
-        return DETAILED;
-    /* By the distance, not the depth, or the ground would change as the camera
-     * turns. */
-    x = (b->middle[0] - camera.pos[0]) >> 16;
-    z = (b->middle[2] - camera.pos[2]) >> 16;
-    return x * x + z * z < b->coarse ? DETAILED : FAR_OFF;
+    if (b->radius == 0)
+        return 0;
+    if (world->far) {
+        /* By the distance, not the depth, and in view or not, or the ground
+         * would change as the camera turns. */
+        x = (b->middle[0] - camera.pos[0]) >> 16;
+        z = (b->middle[2] - camera.pos[2]) >> 16;
+        if (x * x + z * z >= b->coarse)
+            how = FAR_OFF;
+    }
+    if (render_sees(b->middle, b->radius, &depth)
+        && (!far || depth - b->radius < far))
+        how |= SHOWN;
+    return how;
 }
 
 static void draw_island(int axes[3][3])
@@ -819,10 +769,10 @@ static void draw_island(int axes[3][3])
     int i;
     int j;
 
-    memset(how, SKIP, sizeof(how));
+    memset(how, 0, sizeof(how));
     for (i = 0; i < row_count; i++)
         for (j = 0; j < col_count; j++)
-            how[i + 1][j + 1] = (unsigned char)how_to_draw(
+            how[i + 1][j + 1] = (unsigned char)look_at(
                 &balls[(first_row + i) * block_rows + first_col + j], far);
     strips_order(rows, row_count, FIX(first_row * BLOCK_UNITS - island.half),
                  FIX(BLOCK_UNITS), camera.pos[2]);
@@ -831,17 +781,17 @@ static void draw_island(int axes[3][3])
     for (i = 0; i < row_count; i++)
         for (j = 0; j < col_count; j++) {
             h = &how[rows[i] + 1][cols[j] + 1];
-            if (*h == FAR_OFF) {
+            if (*h == (SHOWN | FAR_OFF)) {
                 draw_coarse_block(first_row + rows[i], first_col + cols[j]);
-            } else if (*h == DETAILED) {
+            } else if (*h == SHOWN) {
                 edges = 0;
-                if (h[-(NEAR + 2)] == FAR_OFF)
+                if (h[-(NEAR + 2)] & FAR_OFF)
                     edges |= EDGE_ROW;
-                if (h[NEAR + 2] == FAR_OFF)
+                if (h[NEAR + 2] & FAR_OFF)
                     edges |= EDGE_ROW_UP;
-                if (h[-1] == FAR_OFF)
+                if (h[-1] & FAR_OFF)
                     edges |= EDGE_COL;
-                if (h[1] == FAR_OFF)
+                if (h[1] & FAR_OFF)
                     edges |= EDGE_COL_UP;
                 draw_block(first_row + rows[i], first_col + cols[j], edges);
             }

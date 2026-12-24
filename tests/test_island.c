@@ -1,5 +1,6 @@
 /* PC tests for src/core/island.c. */
 #include "check_near.h"
+#include "stddef.h"
 #include "core/camera.h"
 #include "core/fix.h"
 #include "core/island.h"
@@ -11,7 +12,9 @@
 static const int to_light[3] = { -35747, 35747, -41705 };
 
 static Island island;
+static Island coarse;
 static int memory[ISLAND_BYTES(WORLD_CELLS) / 4];
+static int coarse_memory[ISLAND_BYTES(WORLD_CELLS / 2) / 4];
 
 #define CELL(what, row, col) island.what[(row) * island.cells + (col)]
 
@@ -353,7 +356,7 @@ static void test_ball(void)
 
     for (row = 0; row < island.cells; row += 4)
         for (col = 0; col < island.cells; col += 4) {
-            radius = island_ball(&island, row, col, 4, FIX(3), middle);
+            radius = island_ball(&island, NULL, row, col, 4, FIX(3), middle);
             some = 0;
             for (i = row; i < row + 4; i++)
                 for (j = col; j < col + 4; j++) {
@@ -379,11 +382,58 @@ static void test_ball(void)
     CHECK_EQ(small > 0, 1);
 }
 
+/* With the coarse land, all of its cells and trees are in the ball too. */
+static void test_coarse_ball(void)
+{
+    int middle[3];
+    int radius;
+    int row;
+    int col;
+    int i;
+    int j;
+    int k;
+    int half;
+
+    for (row = 0; row < island.cells; row += 4)
+        for (col = 0; col < island.cells; col += 4) {
+            radius = island_ball(&island, &coarse, row, col, 4, FIX(3),
+                                 middle);
+            for (k = 0; k < 4; k++) {
+                i = row + (k & 2);
+                j = col + (k & 1) * 2;
+                if (coarse.kind[(i >> 1) * coarse.cells + (j >> 1)]
+                    == ISLAND_DEEP)
+                    continue;
+                for (half = 0; half < 4; half++)
+                    CHECK_EQ(in_ball(middle, radius,
+                                     FIX(((j >> 1) + (half & 1)) * 10
+                                         - island.half),
+                                     coarse.height[((i >> 1) + (half >> 1))
+                                                       * (coarse.cells + 1)
+                                                   + (j >> 1) + (half & 1)],
+                                     FIX(((i >> 1) + (half >> 1)) * 10
+                                         - island.half)), 1);
+            }
+            for (i = row; i < row + 4; i++)
+                for (j = col; j < col + 4; j++)
+                    if (CELL(tree, i, j))
+                        CHECK_EQ(in_ball(middle, radius,
+                                         FIX(j * ISLAND_CELL - island.half)
+                                             + FIX(ISLAND_CELL) / 2,
+                                         island_coarse_ground(&coarse, i, j)
+                                             + FIX(3),
+                                         FIX(i * ISLAND_CELL - island.half)
+                                             + FIX(ISLAND_CELL) / 2), 1);
+        }
+}
+
 /* 1 if none of the cells that meet at a grid point is land. */
 static int is_open(int row, int col)
 {
     int i;
 
+    if (row == 0 || col == 0 || row == island.cells || col == island.cells)
+        return 1; /* sea all round */
     for (i = 0; i < 4; i++)
         if (CELL(kind, row - (i >> 1), col - (i & 1)) == ISLAND_LAND)
             return 0;
@@ -429,9 +479,6 @@ static void test_grounds(void)
     CHECK_EQ(faded > 20, 1);
 }
 
-static Island coarse;
-static int coarse_memory[ISLAND_BYTES(WORLD_CELLS / 2) / 4];
-
 /* The height of the coarse ground at a point of the detailed grid. */
 static int coarse_at(int row, int col)
 {
@@ -443,6 +490,141 @@ static int coarse_at(int row, int col)
     return (h[0] + h[down] + h[across] + h[down + across]) >> 2;
 }
 
+/* The most common ground, rock counting double, or the largest of those. */
+static int commonest(const int *list, int count)
+{
+    int best = -1;
+    int most = 0;
+    int same;
+    int i;
+    int j;
+
+    for (i = 0; i < count; i++) {
+        same = 0;
+        for (j = 0; j < count; j++)
+            same += (list[j] == list[i]) * (list[i] == ISLAND_ROCK ? 2 : 1);
+        if (same > most || (same == most && list[i] > best)) {
+            most = same;
+            best = list[i];
+        }
+    }
+    return best;
+}
+
+/* A coarse cell against the four from row and col on. */
+static void check_merged(int cell, int row, int col)
+{
+    int grounds[4];
+    int land = 0;
+    int trees = 0;
+    int shades = 0;
+    int highest = 0;
+    int open = 0;
+    int i;
+    int r;
+    int c;
+
+    for (i = 0; i < 4; i++) {
+        r = row + (i >> 1);
+        c = col + (i & 1);
+        trees += CELL(tree, r, c);
+        if (CELL(kind, r, c) == ISLAND_LAND) {
+            grounds[land++] = CELL(ground, r, c);
+            shades += CELL(shade, r, c);
+        }
+        if (at(row + (i & 2), col + (i & 1) * 2) > highest)
+            highest = at(row + (i & 2), col + (i & 1) * 2);
+    }
+    CHECK_EQ(coarse.tree[cell], 0);
+    if (land >= 3 || trees > 0 || highest > FIX_ONE) {
+        CHECK_EQ(coarse.kind[cell], ISLAND_LAND);
+        CHECK_EQ(coarse.ground[cell], commonest(grounds, land));
+        CHECK_EQ(coarse.shade[cell], (shades * 2 + land) / (land * 2));
+        CHECK_EQ(coarse.colour[cell] != 0, 1);
+        return;
+    }
+    open = is_open(row, col) * ISLAND_OPEN_BOTTOM_LEFT
+           + is_open(row, col + 2) * ISLAND_OPEN_BOTTOM_RIGHT
+           + is_open(row + 2, col) * ISLAND_OPEN_TOP_LEFT
+           + is_open(row + 2, col + 2) * ISLAND_OPEN_TOP_RIGHT;
+    if (open == 15) {
+        CHECK_EQ(coarse.kind[cell], ISLAND_DEEP);
+        return;
+    }
+    CHECK_EQ(coarse.kind[cell], ISLAND_SHALLOW);
+    CHECK_EQ(coarse.ground[cell], ISLAND_WATER + open);
+    CHECK_EQ(coarse.shade[cell], 8);
+    CHECK_EQ(coarse.colour[cell] != 0, 1);
+}
+
+/* Points that no other edge has, on it or back on the ground, and no others. */
+static void test_bend(void)
+{
+    static const int ends[4][4] = { /* the row and column of both */
+        { 0, 0, 0, 4 }, { 4, 0, 4, 4 }, { 0, 0, 4, 0 }, { 0, 4, 4, 4 }
+    };
+    int points[25][3];
+    int want[25];
+    int row = island.cells / 2;
+    int col = island.cells / 2 - 4;
+    int moved = 0;
+    int edges;
+    int edge;
+    int n;
+    int i;
+    int j;
+
+    for (n = 0; n < 25; n++)
+        points[n][1] = at(row + n / 5, col + n % 5);
+    for (edges = 0; edges <= 16; edges++) { /* and none again */
+        island_bend(&island, row, col, 4, edges & 15, points);
+        for (n = 0; n < 25; n++)
+            want[n] = at(row + n / 5, col + n % 5);
+        for (edge = 0; edge < 4; edge++)
+            for (n = 1; n < 4 && (edges & 15) >> edge & 1; n += 2) {
+                i = ends[edge][0] + (ends[edge][2] - ends[edge][0]) / 4 * n;
+                j = ends[edge][1] + (ends[edge][3] - ends[edge][1]) / 4 * n;
+                want[i * 5 + j] = coarse_at(row + i, col + j);
+            }
+        for (n = 0; n < 25; n++) {
+            CHECK_NEAR(points[n][1], want[n], 1);
+            moved += want[n] != at(row + n / 5, col + n % 5);
+        }
+    }
+    CHECK_EQ(moved > 20, 1);
+}
+
+static void test_coarse_from(void)
+{
+    int row;
+    int col;
+    int i;
+    int from;
+    int gap; /* in pixels at the distance from the eye */
+    int shore;
+    int kinds[3] = { 0, 0, 0 };
+
+    for (row = 0; row < island.cells; row += 4)
+        for (col = 0; col < island.cells; col += 4) {
+            shore = 0;
+            for (i = 0; i < 16; i++)
+                shore |= CELL(kind, row + i / 4, col + i % 4)
+                         == ISLAND_SHALLOW;
+            from = island_coarse_from(&island, row, col, 4);
+            CHECK_EQ(from >= (shore ? 40 : 28), 1);
+            gap = (island_rough(&island, row, col, 4) >> 8) * VIEW_DIST / from;
+            CHECK_EQ(gap <= (8 << 8) + 80, 1);
+            if (from == 28 || from == 40)
+                kinds[shore]++;
+            else /* no farther than it must be */
+                CHECK_NEAR(gap, 8 << 8, 80);
+            kinds[2] += from > 40;
+        }
+    if (island.cells == WORLD_CELLS) /* the small one lacks a kind */
+        for (i = 0; i < 3; i++)
+            CHECK_EQ(kinds[i] > 0, 1);
+}
+
 static void test_coarse(void)
 {
     int counts[3] = { 0, 0, 0 };
@@ -451,8 +633,6 @@ static void test_coarse(void)
     int cell;
     int gap;
     int most;
-    int kinds;
-    int trees;
     int i;
     int part;
 
@@ -466,35 +646,8 @@ static void test_coarse(void)
     for (row = 0; row < coarse.cells; row++)
         for (col = 0; col < coarse.cells; col++) {
             cell = row * coarse.cells + col;
-            kinds = 0;
-            trees = 0;
-            for (i = 0; i < 4; i++) {
-                part = CELL(kind, row * 2 + (i >> 1), col * 2 + (i & 1));
-                kinds |= 1 << part;
-                trees += CELL(tree, row * 2 + (i >> 1), col * 2 + (i & 1));
-            }
             counts[coarse.kind[cell]]++;
-            /* Four of a kind stay that. */
-            if (kinds == 1 << ISLAND_LAND || kinds == 1 << ISLAND_DEEP)
-                CHECK_EQ(1 << coarse.kind[cell], kinds);
-            if (trees > 0)
-                CHECK_EQ(coarse.kind[cell], ISLAND_LAND);
-            if (coarse.kind[cell] == ISLAND_DEEP)
-                continue;
-            CHECK_EQ(coarse.ground[cell] >= ISLAND_WATER,
-                     coarse.kind[cell] == ISLAND_SHALLOW);
-            CHECK_EQ(coarse.ground[cell] < ISLAND_GROUNDS - 1, 1);
-            CHECK_EQ(coarse.shade[cell] >= 1 && coarse.shade[cell] <= 8, 1);
-            CHECK_EQ(coarse.colour[cell] != 0, 1);
-            if (coarse.kind[cell] != ISLAND_SHALLOW)
-                continue;
-            /* A corner is open just where the detailed one is. */
-            CHECK_EQ((coarse.ground[cell] - ISLAND_WATER)
-                             / ISLAND_OPEN_BOTTOM_LEFT & 1,
-                     is_open(row * 2, col * 2));
-            CHECK_EQ((coarse.ground[cell] - ISLAND_WATER)
-                             / ISLAND_OPEN_TOP_RIGHT & 1,
-                     is_open(row * 2 + 2, col * 2 + 2));
+            check_merged(cell, row * 2, col * 2);
         }
     for (i = 0; i < 3; i++)
         CHECK_EQ(counts[i] > 0, 1);
@@ -531,6 +684,9 @@ static void test_map(int cells, IslandShape shape)
     test_cells();
     test_ball();
     test_coarse();
+    test_coarse_ball();
+    test_bend();
+    test_coarse_from();
 }
 
 int main(void)

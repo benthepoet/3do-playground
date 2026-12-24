@@ -245,8 +245,9 @@ static void merge_cells(Island *to, int cell, const Island *from, int row,
     }
     to->tree[cell] = 0;
     if (land >= 3 || trees > 0 || highest > FIX(1)) {
+        counts[ISLAND_ROCK] *= 2; /* or most summits would turn green */
         for (i = 1; i < ISLAND_WATER; i++)
-            if (counts[i] > counts[ground])
+            if (counts[i] >= counts[ground])
                 ground = i;
         to->kind[cell] = ISLAND_LAND;
         to->ground[cell] = (unsigned char)ground;
@@ -330,6 +331,55 @@ int island_rough(const Island *island, int row, int col, int cells)
     return most;
 }
 
+static int has_shore(const Island *island, int row, int col, int cells)
+{
+    int i;
+    int j;
+
+    for (i = row; i < row + cells; i++)
+        for (j = col; j < col + cells; j++)
+            if (island->kind[i * island->cells + j] == ISLAND_SHALLOW)
+                return 1;
+    return 0;
+}
+
+int island_coarse_from(const Island *island, int row, int col, int cells)
+{
+    int rough = island_rough(island, row, col, cells) >> 8;
+    int from = rough * VIEW_DIST / COARSE_PIXELS >> 8;
+
+    if (from < COARSE_FROM)
+        from = COARSE_FROM;
+    if (from < COARSE_SHORE && has_shore(island, row, col, cells))
+        from = COARSE_SHORE;
+    return from;
+}
+
+void island_bend(const Island *island, int row, int col, int cells, int edges,
+                 int (*points)[3])
+{
+    int side = cells + 1;
+    int (*p)[3];
+    int along; /* from one point to the next */
+    int edge;
+    int i; /* the point's row and column in the square */
+    int j;
+    int n;
+
+    for (edge = 0; edge < 4; edge++)
+        for (n = 1; n < cells; n += 2) {
+            i = edge < 2 ? (edge & 1) * cells : n;
+            j = edge < 2 ? n : (edge & 1) * cells;
+            along = edge < 2 ? 1 : side;
+            p = &points[i * side + j];
+            if (edges >> edge & 1)
+                p[0][1] = (p[-along][1] + p[along][1]) >> 1;
+            else
+                p[0][1] = island->height[(row + i) * (island->cells + 1) + col
+                                         + j];
+        }
+}
+
 /* The cell along one axis, or -1 outside the grid. */
 static int cell_of(const Island *island, int v)
 {
@@ -371,8 +421,18 @@ int island_ground(const Island *island, int x, int z)
     return near_h + fix_mul(far_h - near_h, up);
 }
 
-int island_ball(const Island *island, int row, int col, int cells, int tall,
-                int middle[3])
+/* If there is anything to draw in a cell, detailed or coarse. */
+static int has_something(const Island *island, const Island *coarse, int row,
+                         int col)
+{
+    if (coarse && coarse->kind[(row >> 1) * coarse->cells + (col >> 1)]
+                      != ISLAND_DEEP)
+        return 1;
+    return island->kind[row * island->cells + col] != ISLAND_DEEP;
+}
+
+int island_ball(const Island *island, const Island *coarse, int row, int col,
+                int cells, int tall, int middle[3])
 {
     int lo[3];
     int hi[3];
@@ -389,7 +449,7 @@ int island_ball(const Island *island, int row, int col, int cells, int tall,
     }
     for (i = row; i < row + cells; i++)
         for (j = col; j < col + cells; j++) {
-            if (island->kind[i * island->cells + j] == ISLAND_DEEP)
+            if (!has_something(island, coarse, i, j))
                 continue;
             for (k = 0; k < 4; k++) { /* its corners */
                 at[0] = FIX((j + (k & 1)) * ISLAND_CELL - island->half);
