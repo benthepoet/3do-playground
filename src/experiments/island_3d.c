@@ -23,6 +23,7 @@
 #include "core/shade.h"
 #include "core/texture.h"
 #include "core/ticks.h"
+#include "core/view.h"
 #include "core/world.h"
 #include "experiments/frame_time.h"
 #include "platform/clock.h"
@@ -753,25 +754,27 @@ static int near_blocks(int axes[3][3], int axis, int far, int *first)
                           BLOCK_UNITS, block_rows, first);
 }
 
-static int look_at(const Ball *b, int far)
+static int look_at(const Ball *b, int axes[3][3], int far)
 {
     int how = 0;
-    int depth;
+    int d[3];
     int x;
     int z;
 
     if (b->radius == 0)
         return 0;
+    d[0] = b->middle[0] - camera.pos[0];
+    d[1] = b->middle[1] - camera.pos[1];
+    d[2] = b->middle[2] - camera.pos[2];
     if (world->far) {
         /* By the distance, not the depth, and in view or not, or the ground
          * would change as the camera turns. */
-        x = (b->middle[0] - camera.pos[0]) >> 16;
-        z = (b->middle[2] - camera.pos[2]) >> 16;
+        x = d[0] >> 16;
+        z = d[2] >> 16;
         if (x * x + z * z >= b->coarse)
             how = FAR_OFF;
     }
-    if (render_sees(b->middle, b->radius, &depth)
-        && (!far || depth - b->radius < far))
+    if (view_sees(axes, d, b->radius, far))
         how |= SHOWN;
     return how;
 }
@@ -796,7 +799,8 @@ static void draw_island(int axes[3][3])
     for (i = 0; i < row_count; i++)
         for (j = 0; j < col_count; j++)
             how[i + 1][j + 1] = (unsigned char)look_at(
-                &balls[(first_row + i) * block_rows + first_col + j], far);
+                &balls[(first_row + i) * block_rows + first_col + j], axes,
+                far);
     strips_order(rows, row_count, FIX(first_row * BLOCK_UNITS - island.half),
                  FIX(BLOCK_UNITS), camera.pos[2]);
     strips_order(cols, col_count, FIX(first_col * BLOCK_UNITS - island.half),

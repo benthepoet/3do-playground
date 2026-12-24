@@ -1,5 +1,6 @@
 /* PC tests for src/core/view.c. */
 #include "check_near.h"
+#include "core/rotate.h"
 #include "core/view.h"
 
 static ViewPoint at(int x, int y, int z, int tag)
@@ -175,8 +176,102 @@ static void test_clip(void)
     CHECK_EQ(gone > 1000, 1);
 }
 
+/* The quick sum never drops a ball that the exact one keeps, and rarely
+ * keeps one that it drops. */
+static void test_sees(void)
+{
+    int axes[3][3];
+    int d[3];
+    int p[3];
+    int far;
+    int exact;
+    int quick;
+    int radius;
+    int lost = 0;
+    int extra = 0;
+    int kept = 0;
+    int i;
+    int k;
+
+    for (i = 0; i < 40000; i++) {
+        if (i % 100 == 0)
+            rotate_axes(axes, (rnd(2048) + 2048) & ANGLE_MASK, rnd(680));
+        d[0] = rnd(FIX(88));
+        d[1] = rnd(FIX(20));
+        d[2] = rnd(FIX(88));
+        radius = FIX(9) + rnd(FIX(8));
+        far = i & 1 ? FIX(56) : 0;
+        for (k = 0; k < 3; k++)
+            p[k] = fix_mul(d[0], axes[k][0]) + fix_mul(d[1], axes[k][1])
+                   + fix_mul(d[2], axes[k][2]);
+        /* Some just reach the near plane, and some just come under far. */
+        if (i % 4 == 2 && p[2] < VIEW_NEAR)
+            radius = VIEW_NEAR - p[2];
+        else if (i % 4 == 3 && p[2] >= far)
+            radius = p[2] - far + 1;
+        exact = view_ball(p[0], p[1], p[2], radius)
+                && (!far || p[2] - radius < far);
+        quick = view_sees(axes, d, radius, far);
+        lost += exact && !quick;
+        extra += quick && !exact;
+        kept += quick;
+    }
+    CHECK_EQ(lost, 0);
+    CHECK_EQ(extra < 100, 1);
+    CHECK_EQ(kept > 5000 && kept < 20000, 1);
+}
+
+static void test_pixel_outside(void)
+{
+    CHECK_EQ(view_pixel_outside(0, 0), 0);
+    CHECK_EQ(view_pixel_outside(SCREEN_W - 1, SCREEN_H - 1), 0);
+    CHECK_EQ(view_pixel_outside(-1, 100), OUT_LEFT);
+    CHECK_EQ(view_pixel_outside(SCREEN_W, 100), OUT_RIGHT);
+    CHECK_EQ(view_pixel_outside(100, -1), OUT_TOP);
+    CHECK_EQ(view_pixel_outside(100, SCREEN_H), OUT_BOTTOM);
+    CHECK_EQ(view_pixel_outside(-9, 900), OUT_LEFT | OUT_BOTTOM);
+}
+
+/* Against the area of each half. */
+static void test_halves(void)
+{
+    int x[4];
+    int y[4];
+    int hx[4];
+    int hy[4];
+    int faces;
+    int one = 0;
+    int i;
+    int k;
+
+    for (i = 0; i < 20000; i++) {
+        for (k = 0; k < 4; k++) {
+            x[k] = rnd(900);
+            y[k] = rnd(900);
+        }
+        faces = 0;
+        for (k = 0; k < 2; k++) {
+            hx[0] = x[0];
+            hy[0] = y[0];
+            hx[1] = x[k + 1];
+            hy[1] = y[k + 1];
+            hx[2] = hx[3] = x[k + 2];
+            hy[2] = hy[3] = y[k + 2];
+            faces += view_area2(hx, hy) > 0;
+        }
+        CHECK_EQ(view_halves_away(x, y), faces == 0);
+        if (view_area2(x, y) > 0)
+            CHECK_EQ(view_halves_away(x, y), 0);
+        one += faces == 1;
+    }
+    CHECK_EQ(one > 1000, 1);
+}
+
 int main(void)
 {
+    test_pixel_outside();
+    test_halves();
+    test_sees();
     test_project();
     test_ball();
     test_outside();

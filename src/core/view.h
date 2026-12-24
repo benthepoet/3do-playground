@@ -25,6 +25,12 @@ typedef struct ViewPoint {
 /* False only if a ball around x, y, z is wholly out of sight. */
 int view_ball(int x, int y, int z, int radius);
 
+/* The same for a ball at d from the eye along the world's axes, which must be
+ * under 128 units long, with a quicker sum that lets a little more through.
+ * Also false if the whole ball is far or more deep, unless far is 0. axes
+ * comes from rotate_axes. */
+int view_sees(int axes[3][3], const int d[3], int radius, int far);
+
 /* The edges of the screen that a point is beyond, as OUT_ bits. When all of a
  * face's points share a bit, no part of it can show. */
 #define OUT_LEFT   1
@@ -33,6 +39,9 @@ int view_ball(int x, int y, int z, int radius);
 #define OUT_BOTTOM 8
 #define OUT_NEAR   16
 int view_outside(int x, int y, int z);
+
+/* The same, without OUT_NEAR, for a point in front of the eye at a pixel. */
+int view_pixel_outside(int x, int y);
 
 /* Cut a convex face to the near plane and the guard on each side. in has
  * 4 corners, and out has room for CLIP_MAX. Returns the corners left, 0 or
@@ -53,6 +62,10 @@ void view_project(int *sx, int *sy, const ViewPoint *p);
 /* For corners in pixels, in order, 3 or 4 of them (repeat the last for 3):
  * positive when they run clockwise on the screen, 0 when edge-on. */
 int view_area2(const int *x, const int *y);
+
+/* 1 if a face of four corners, cut from corner 0 to 2, has neither half facing
+ * the eye. One that bends may have just one that does. */
+int view_halves_away(const int *x, const int *y);
 
 /* For a face with a picture, corners in pixels. Neighbours with other sizes or
  * slopes step along their shared edge differently, which leaves pinholes. So
