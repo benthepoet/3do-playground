@@ -24,6 +24,7 @@
  * smaller size of the picture. */
 #define STEEP_PIXELS 64
 #define SMALLEST     8
+#define SMALLEST_BENT 16 /* for a cell of a grid: there are many more */
 #define SMALLEST_CUT 4
 #define CUT_LEVEL    2 /* the size with one pixel for SMALLEST_CUT */
 
@@ -767,7 +768,7 @@ static int gap(int a, int b)
 /* Which way to cut a face in two so that its picture bends less: SPLIT_U
  * across the picture, SPLIT_V down it, or 0 if it hardly bends. It bends
  * along a direction in which the far end is over 1.75 times as far away as the
- * near one. The arguments are its corners' z. */
+ * near one, or twice for a cell of a grid. The arguments are its corners' z. */
 #define SPLIT_U 1
 #define SPLIT_V 2
 static int steep_way(int a, int b, int c, int d)
@@ -782,7 +783,7 @@ static int steep_way(int a, int b, int c, int d)
         near_z = c;
     if (d < near_z)
         near_z = d;
-    near_z += near_z >> 1; /* the sums above count two edges */
+    near_z += face_bends ? near_z : near_z >> 1; /* the sums count two edges */
     if (along_u <= near_z && along_v <= near_z)
         return 0;
     return along_u > along_v ? SPLIT_U : SPLIT_V;
@@ -798,7 +799,7 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
     int y[4];
     int good;
     int way = 0;
-    int smallest = SMALLEST;
+    int smallest = face_bends ? SMALLEST_BENT : SMALLEST;
     int i;
 
     if (a->outside & b->outside & c->outside & d->outside)
