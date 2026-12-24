@@ -4,8 +4,8 @@
  *
  * P: stop the waves, or start them; with C, turn the camera a sixteenth of a
  * circle. X: show or hide the time that a frame takes; with C, and with
- * pictures, change the trees between cards and solid ones. The rest is in
- * core/camera.h. */
+ * pictures, change the trees between cards and solid ones. P with L and R, and
+ * with pictures: fog, or none. The rest is in core/camera.h. */
 #include "experiments/experiment.h"
 
 #include "mem.h"
@@ -14,6 +14,7 @@
 
 #include "core/camera.h"
 #include "core/fix.h"
+#include "core/fog.h"
 #include "core/island.h"
 #include "core/rotate.h"
 #include "core/screen.h"
@@ -75,6 +76,18 @@ static const Band sea[] = {
 #define HAZE_LOW  RGB15(20, 25, 30)
 #define HAZE_HIGH RGB15(15, 21, 29)
 
+/* In fog, the sea fades about as the ground does, and there is more haze over
+ * it, for the tops of hills to fade into. */
+static const Band fog_sea[SEA_BANDS] = {
+    { 0, FOG_RGB15 },
+    { FOG_END, RGB15(18, 23, 29) },
+    { FIX(48), RGB15(14, 20, 27) },
+    { FIX(40), RGB15(10, 16, 24) },
+    { FIX(32), RGB15(4, 11, 21) }
+};
+
+#define FOG_ROWS 30
+
 /* To the left, up and towards where the camera starts: (-6, 6, -7) / 11. */
 static const int to_light[3] = { -35747, 35747, -41705 };
 static const int origin[3] = { 0, 0, 0 };
@@ -97,8 +110,18 @@ static void (*const makers[ISLAND_WATER])(Texture *) = {
 #define PICTURE_TREE ISLAND_GROUNDS
 #define PICTURES     (ISLAND_GROUNDS + 1)
 
+/* Every palette in the fog, by fog_level. The water's change with its
+ * ripples. */
+typedef struct Faded {
+    unsigned short ground[ISLAND_WATER][FOG_LEVELS][16];
+    unsigned short tree[FOG_LEVELS][16];
+    unsigned short water[TEXTURE_RIPPLES][FOG_LEVELS][16];
+} Faded;
+
 static Island island;
 static Texture *pictures; /* PICTURES of them, or NULL: flat colours */
+static Faded *faded; /* with pictures */
+static int fog;
 static int cards; /* the trees are cards, not solid */
 static Block *blocks; /* BLOCKS rows of BLOCKS */
 static int wave_points[WAVE_BATCH * 4][3];
@@ -192,6 +215,34 @@ static s32 pictures_size(void)
     return (s32)(PICTURES * sizeof(Texture));
 }
 
+static void fade(unsigned short to[FOG_LEVELS][16], Texture *t)
+{
+    int level;
+    int i;
+
+    for (level = 0; level < FOG_LEVELS; level++) {
+        for (i = 0; i < 16; i++)
+            to[level][i] = (unsigned short)fog_colour(t->colours[i], level);
+        t->faded[level] = to[level];
+    }
+}
+
+static void make_faded(void)
+{
+    int i;
+
+    for (i = 0; i < ISLAND_WATER; i++)
+        fade(faded->ground[i], &pictures[i]);
+    fade(faded->tree, &pictures[PICTURE_TREE]);
+    for (i = 0; i < TEXTURE_RIPPLES; i++) {
+        /* Rounded up, to be sure of this one. */
+        texture_ripple(&pictures[ISLAND_WATER],
+                       (i * ANGLE_FULL + TEXTURE_RIPPLES - 1)
+                           / TEXTURE_RIPPLES);
+        fade(faded->water[i], &pictures[ISLAND_WATER]);
+    }
+}
+
 /* A cell seen nearly edge-on is drawn plain, so give it the colour that its
  * picture has on average. */
 static void make_pictures(void)
@@ -216,10 +267,13 @@ static void make_pictures(void)
 
 static void island_close(void)
 {
+    if (faded != NULL)
+        FreeMem(faded, (s32)sizeof(Faded));
     if (pictures != NULL)
         FreeMem(pictures, pictures_size());
     if (blocks != NULL)
         FreeMem(blocks, blocks_size());
+    faded = NULL;
     pictures = NULL;
     blocks = NULL;
     render_close();
@@ -234,15 +288,21 @@ static Err open_island(int with_pictures)
     if (err < 0)
         return err;
     blocks = (Block *)AllocMem(blocks_size(), MEMTYPE_ANY);
-    if (with_pictures)
+    if (with_pictures) {
         pictures = (Texture *)AllocMem(pictures_size(), MEMTYPE_CEL);
-    if (blocks == NULL || (with_pictures && pictures == NULL)) {
+        faded = (Faded *)AllocMem((s32)sizeof(Faded), MEMTYPE_CEL);
+    }
+    if (blocks == NULL
+        || (with_pictures && (pictures == NULL || faded == NULL))) {
         island_close();
         return NOMEM;
     }
     island_make(&island, to_light);
-    if (with_pictures)
+    if (with_pictures) {
         make_pictures();
+        make_faded();
+    }
+    fog = 0;
     cards = pictures != NULL; /* the flat island has no picture for them */
     make_blocks();
     camera_init(&camera, REACH, CLEAR);
@@ -294,19 +354,21 @@ static Err draw_band(int top, int bottom, unsigned int rgb15)
  * that never overlap. */
 static Err draw_sea(int axes[3][3])
 {
+    const Band *bands = fog ? fog_sea : sea;
+    int haze = fog ? FOG_ROWS : HAZE_ROWS;
     int row = sea_row(axes, camera.pos[1], 0);
     int next;
     int i;
     Err err;
 
-    err = draw_band(row - 2 * HAZE_ROWS, row - HAZE_ROWS, HAZE_HIGH);
+    err = draw_band(row - 2 * haze, row - haze, HAZE_HIGH);
     if (err >= 0)
-        err = draw_band(row - HAZE_ROWS, row, HAZE_LOW);
+        err = draw_band(row - haze, row, HAZE_LOW);
     for (i = 0; i < SEA_BANDS && err >= 0; i++) {
         next = i + 1 < SEA_BANDS
-                   ? sea_row(axes, camera.pos[1], sea[i + 1].distance)
+                   ? sea_row(axes, camera.pos[1], bands[i + 1].distance)
                    : SCREEN_H;
-        err = draw_band(row, next, sea[i].rgb15);
+        err = draw_band(row, next, bands[i].rgb15);
         row = next;
     }
     return err;
@@ -327,7 +389,7 @@ static void draw_wave_batch(int count)
         c[2] = (unsigned char)(i + 2);
         c[3] = (unsigned char)(i + 3);
         if (render_face(c))
-            render_paint(WAVE_TINT);
+            render_paint(render_faded(i, WAVE_TINT));
     }
 }
 
@@ -399,7 +461,7 @@ static void draw_tree(int n)
         c[1] = (unsigned char)(n + 1 + i);
         c[2] = c[3] = (unsigned char)(n + 1 + (i + 1) % 4);
         if (render_face(c)) /* the far, right, near and left side */
-            render_paint(i >= 2 ? TREE_LIT : TREE_DIM);
+            render_paint(render_faded(n, i >= 2 ? TREE_LIT : TREE_DIM));
     }
 }
 
@@ -460,7 +522,8 @@ static void draw_island(void)
     for (i = 0; i < BLOCKS; i++)
         for (j = 0; j < BLOCKS; j++) {
             b = &blocks[rows[i] * BLOCKS + cols[j]];
-            if (b->count > 0 && render_sees(b->middle, b->radius, &depth))
+            if (b->count > 0 && render_sees(b->middle, b->radius, &depth)
+                && (!fog || depth - b->radius < FOG_END))
                 draw_block(rows[i], cols[j]);
         }
 }
@@ -469,7 +532,15 @@ static void draw_island(void)
 static void ripple(void)
 {
     int i;
+    int level;
 
+    if (fog) {
+        for (i = ISLAND_WATER; i < ISLAND_GROUNDS; i++)
+            for (level = 0; level < FOG_LEVELS; level++)
+                pictures[i].faded[level] =
+                    faded->water[TEXTURE_RIPPLE(phase)][level];
+        return;
+    }
     texture_ripple(&pictures[ISLAND_WATER], phase);
     for (i = ISLAND_WATER + 1; i < ISLAND_GROUNDS; i++)
         memcpy(pictures[i].colours, pictures[ISLAND_WATER].colours,
@@ -487,6 +558,10 @@ static void read_pad(const Pad *pad, int steps)
     if ((pad->pressed & PAD_P) && (pad->held & PAD_C)) {
         camera.yaw = (camera.yaw + ANGLE_FULL / 16) & ANGLE_MASK;
         kprintf(LOG "yaw %d\n", camera.yaw);
+    } else if ((pad->pressed & PAD_P) && (pad->held & PAD_L)
+               && (pad->held & PAD_R) && pictures != NULL) {
+        fog = !fog;
+        kprintf(LOG "fog %d\n", fog);
     } else if (pad->pressed & PAD_P) {
         rolling = !rolling;
         kprintf(LOG "waves %d\n", rolling);
@@ -523,6 +598,7 @@ static Err island_frame(const Pad *pad)
         return err;
     rotate_axes(axes, camera.yaw, camera.pitch);
     render_begin(camera.pos, axes);
+    render_fog(fog);
     err = draw_sea(axes);
     if (err < 0)
         return err;

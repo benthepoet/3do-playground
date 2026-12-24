@@ -1,0 +1,53 @@
+# The textured island in fog, from the start and from as high as the camera goes,
+# where its far side is gone. Then with solid trees, from as low as it goes, and
+# there without fog again. The waves and ripples are stopped.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 680:5:down
+press 720:5:a
+press 820:5:x
+press 840:5:p
+press 860:60:l,r
+press 880:5:p
+shot 960 start
+press 980:120:a
+shot 1140 high
+press 1160:60:c
+press 1180:5:x
+press 1240:150:b
+shot 1430 low
+press 1450:60:l,r
+press 1470:5:p
+shot 1550 clear
+# With the waves and ripples moving in it, then back in the menu with it on: no
+# memory is missing, and it doesn't last.
+press 1570:60:l,r
+press 1590:5:p
+press 1650:5:p
+press 1750:30:l,r
+press 1760:5:x
+press 1880:5:a
+press 1980:5:x
+press 2000:5:p
+shot 2080 reopened
+press 2100:5:p
+
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: fog 1
+expect game: tree cards 0
+expect game: fog 0
+expect game: fog 1
+expect game: waves 1
+expect game: camera 0 3 -42
+expect game: closed Textured island, lost 0 bytes
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: waves 1
+expect game: camera 0 9 -42

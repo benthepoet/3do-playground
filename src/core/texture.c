@@ -97,6 +97,8 @@ static void start(Texture *t)
 
     for (i = 0; i < TEXTURE_WORDS; i++)
         t->words[i] = 0;
+    for (i = 0; i < FOG_LEVELS; i++)
+        t->faded[i] = t->colours;
 }
 
 /* The smaller sizes and the moved copy, from the full size. A pixel is
@@ -400,7 +402,7 @@ void texture_tree(Texture *t)
 
 /* The colour numbers of water: 0 is see-through, then the light heights, then
  * the dark ones, each of which is two light ones. */
-#define LIGHT 10
+#define LIGHT TEXTURE_RIPPLES
 #define DARK  (LIGHT / 2)
 
 /* Colour a block of 2 by 2, at x and y in the middle size, in every size and
@@ -490,7 +492,7 @@ void texture_ripple(Texture *t, int phase)
     static const unsigned short dark[DARK / 2 + 1] = {
         RGB15(8, 18, 26), RGB15(7, 17, 25), RGB15(6, 16, 25)
     };
-    int turn = (phase & ANGLE_MASK) * LIGHT / ANGLE_FULL;
+    int turn = TEXTURE_RIPPLE(phase);
     int away;
     int i;
 
