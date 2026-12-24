@@ -2,7 +2,14 @@
 
 #include "displayutils.h"
 
+#include "core/pages.h"
+
 #define ALL_BITS (-1)
+
+/* For fewer rows a cel is as fast. In Opera, 5 to 12 here make no difference,
+ * and 24 is slower. */
+#define FILL_ROWS 8
+#define PAGE_BYTES 2048
 
 static ScreenContext sc;
 static Item vram_io;
@@ -35,6 +42,24 @@ Err display_clear(unsigned int rgb15)
     return SetVRAMPages(vram_io, sc.sc_Bitmaps[back]->bm_Buffer,
                         ((s32)rgb15 << 16) | (s32)rgb15,
                         (s32)sc.sc_NumBitmapPages, ALL_BITS);
+}
+
+Err display_fill(int *top, int *bottom, unsigned int rgb15)
+{
+    u8 *pixels = (u8 *)sc.sc_Bitmaps[back]->bm_Buffer;
+    int first;
+    int count;
+
+    if (*bottom - *top < FILL_ROWS) {
+        *bottom = *top;
+        return 0;
+    }
+    count = pages_between(top, bottom, &first);
+    if (count == 0)
+        return 0;
+    return SetVRAMPages(vram_io, pixels + first * PAGE_BYTES,
+                        ((s32)rgb15 << 16) | (s32)rgb15, (s32)count,
+                        ALL_BITS);
 }
 
 Err display_draw(CCB *cels)

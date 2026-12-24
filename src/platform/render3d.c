@@ -56,7 +56,8 @@ static vec3f16 projected[RENDER_MAX_POINTS]; /* x and y in pixels, 16.16 */
 static vec3f16 turned[RENDER_MAX_POINTS];    /* only when needed */
 static int screen_x[RENDER_MAX_POINTS];
 static int screen_y[RENDER_MAX_POINTS];
-static unsigned char good[RENDER_MAX_POINTS]; /* in front, near the screen */
+static unsigned char good[RENDER_MAX_POINTS]; /* in front, near the screen:
+                                               * only if not all_good */
 static unsigned char outside[RENDER_MAX_POINTS]; /* OUT_ bits */
 static int all_good;
 static int have_turned;
@@ -207,18 +208,20 @@ static void place(const int (*points)[3], int count, const int o[3])
 
 /* The matrix call checks nothing. Behind the eye its x and y mean nothing. In
  * front they can't have wrapped: that takes |x| over 163 at the near plane,
- * and points are within 120. Returns 1 if every point is good. */
+ * and points are within 120. Sets all_good, and returns the OUT_ bits that all
+ * of the points share. good is filled in only if some point isn't. */
 static int find_pixels(int count)
 {
     const s32 *p = projected[0];
     int *sx = screen_x;
     int *sy = screen_y;
-    int all = 1;
+    int shared = ~0;
     int i;
     int x;
     int y;
     int out;
 
+    all_good = 1;
     for (i = 0; i < count; i++, p += 3) {
         x = (int)(p[0] >> 16);
         y = (int)(p[1] >> 16);
@@ -226,32 +229,36 @@ static int find_pixels(int count)
             || (unsigned int)(x + VIEW_GUARD_PIXELS) > 2 * VIEW_GUARD_PIXELS
             || (unsigned int)(y + VIEW_GUARD_PIXELS)
                    > 2 * VIEW_GUARD_PIXELS) {
+            if (all_good) {
+                memset(good, 1, (size_t)count);
+                all_good = 0;
+            }
             good[i] = 0;
-            all = 0;
             continue;
         }
         x = SCREEN_W / 2 + x;
         y = SCREEN_H / 2 - y;
         sx[i] = x;
         sy[i] = y;
-        good[i] = 1;
         out = 0;
         if ((unsigned int)x >= SCREEN_W)
             out = x < 0 ? OUT_LEFT : OUT_RIGHT;
         if ((unsigned int)y >= SCREEN_H)
             out |= y < 0 ? OUT_TOP : OUT_BOTTOM;
         outside[i] = (unsigned char)out;
+        shared &= out;
     }
-    return all;
+    return shared;
 }
 
-void render_points(const int (*points)[3], int count, const int pos[3],
-                   int axes[3][3])
+int render_points(const int (*points)[3], int count, const int pos[3],
+                  int axes[3][3])
 {
     mmv3m33d job;
     mat33f16 object;
     int d[3];
     int o[3];
+    int shared;
     int i;
     int j;
 
@@ -286,15 +293,18 @@ void render_points(const int (*points)[3], int count, const int pos[3],
     job.count = count;
     MulManyVec3Mat33DivZ_F16(&job);
 
-    all_good = find_pixels(count);
+    shared = find_pixels(count);
     if (all_good)
-        return;
+        return shared == 0;
     need_turned();
     for (i = 0; i < count; i++)
-        if (!good[i])
-            outside[i] = (unsigned char)view_outside((int)turned[i][0],
-                                                     (int)turned[i][1],
-                                                     (int)turned[i][2]);
+        if (!good[i]) {
+            j = view_outside((int)turned[i][0], (int)turned[i][1],
+                             (int)turned[i][2]);
+            outside[i] = (unsigned char)j;
+            shared &= j;
+        }
+    return shared == 0;
 }
 
 /* The next cel, stretched over corners in pixels, each within the guard. Its
@@ -325,6 +335,15 @@ static CCB *place_cel(const int *x, const int *y, int across, int down)
     return cel;
 }
 
+static void make_flat(CCB *cel, u32 *pixels)
+{
+    cel->ccb_SourcePtr = (CelData *)pixels;
+    cel->ccb_Flags = flat_flags;
+    cel->ccb_PRE0 = flat_pre0;
+    cel->ccb_PRE1 = flat_pre1;
+    cel->ccb_PIXC = PIXC_AS_IS;
+}
+
 /* One colour, which render_paint gives it. */
 static void add_quad(const int *x, const int *y)
 {
@@ -335,13 +354,8 @@ static void add_quad(const int *x, const int *y)
         return;
     cel = place_cel(x, y, 0, 0);
     /* It may have held a picture in an earlier frame. */
-    if (cel == NULL || cel->ccb_SourcePtr == (CelData *)pixels)
-        return;
-    cel->ccb_SourcePtr = (CelData *)pixels;
-    cel->ccb_Flags = flat_flags;
-    cel->ccb_PRE0 = flat_pre0;
-    cel->ccb_PRE1 = flat_pre1;
-    cel->ccb_PIXC = PIXC_AS_IS;
+    if (cel != NULL && cel->ccb_SourcePtr != (CelData *)pixels)
+        make_flat(cel, pixels);
 }
 
 /* tag is the corner's number, for those with a pixel already. */
@@ -426,40 +440,100 @@ void render_paint(unsigned int rgb15)
         cel_pixels[i * PIXEL_WORDS] = (u32)rgb15 << 16; /* the left one */
 }
 
-int render_bent_face(const unsigned char corners[4])
+/* Two triangles. add_quad drops one that is turned away. */
+static void add_halves(int *x, int *y)
 {
-    int x[4];
-    int y[4];
-    int i;
-    int v;
+    int last_x = x[3];
+    int last_y = y[3];
 
-    if (outside[corners[0]] & outside[corners[1]] & outside[corners[2]]
-        & outside[corners[3]])
-        return 0;
-    for (i = 0; i < 4; i++) {
-        v = corners[i];
-        if (!good[v]) /* cutting it culls its parts one by one */
-            return render_face(corners);
-        x[i] = screen_x[v];
-        y[i] = screen_y[v];
-    }
-    cel_unpainted = cel_count;
-    if (view_area2(x, y) > 0) {
-        add_quad(x, y);
-        return cel_count > cel_unpainted;
-    }
-    /* Two triangles. add_quad drops one that is turned away. */
-    v = x[3];
-    i = y[3];
     x[3] = x[2];
     y[3] = y[2];
     add_quad(x, y);
     x[1] = x[2];
     y[1] = y[2];
-    x[2] = x[3] = v;
-    y[2] = y[3] = i;
+    x[2] = x[3] = last_x;
+    y[2] = y[3] = last_y;
     add_quad(x, y);
-    return cel_count > cel_unpainted;
+}
+
+/* What render_face, add_quad, place_cel and render_paint do, in one place: a
+ * height map calls this for every cell, and those calls were the larger part
+ * of its time. */
+void render_grid_cell(int first, int side, unsigned int rgb15)
+{
+    const unsigned char *o = &outside[first];
+    const unsigned char *g = &good[first];
+    const int *sx = &screen_x[first];
+    const int *sy = &screen_y[first];
+    unsigned char corners[4];
+    int x[4];
+    int y[4];
+    u32 *pixels;
+    CCB *cel;
+    s32 across_x;
+    s32 across_y;
+    int x0;
+    int y0;
+    int x1;
+    int y1;
+    int x2;
+    int y2;
+    int x3;
+    int y3;
+
+    if (o[0] & o[1] & o[side] & o[side + 1])
+        return;
+    if (!all_good && !(g[0] && g[1] && g[side] && g[side + 1])) {
+        corners[0] = (unsigned char)(first + side);
+        corners[1] = (unsigned char)(first + side + 1);
+        corners[2] = (unsigned char)(first + 1);
+        corners[3] = (unsigned char)first;
+        if (render_face(corners)) /* cutting it culls its parts one by one */
+            render_paint(rgb15);
+        return;
+    }
+    x3 = sx[0];
+    x2 = sx[1];
+    x0 = sx[side];
+    x1 = sx[side + 1];
+    y3 = sy[0];
+    y2 = sy[1];
+    y0 = sy[side];
+    y1 = sy[side + 1];
+    if ((x2 - x0) * (y3 - y1) <= (x3 - x1) * (y2 - y0)) {
+        x[0] = x0;
+        x[1] = x1;
+        x[2] = x2;
+        x[3] = x3;
+        y[0] = y0;
+        y[1] = y1;
+        y[2] = y2;
+        y[3] = y3;
+        cel_unpainted = cel_count;
+        add_halves(x, y);
+        render_paint(rgb15);
+        return;
+    }
+    if (cel_count == cel_max) {
+        cel_dropped++;
+        return;
+    }
+    cel = &cels[cel_count];
+    pixels = &cel_pixels[cel_count * PIXEL_WORDS];
+    cel_count++;
+    across_x = (s32)x1 - x0;
+    across_y = (s32)y1 - y0;
+    cel->ccb_XPos = (s32)x0 << 16;
+    cel->ccb_YPos = (s32)y0 << 16;
+    cel->ccb_HDX = across_x << 20;
+    cel->ccb_HDY = across_y << 20;
+    cel->ccb_VDX = ((s32)x3 - x0) << 16;
+    cel->ccb_VDY = ((s32)y3 - y0) << 16;
+    cel->ccb_HDDX = ((s32)x2 - x3 - across_x) << 20;
+    cel->ccb_HDDY = ((s32)y2 - y3 - across_y) << 20;
+    pixels[0] = (u32)rgb15 << 16;
+    if (cel->ccb_SourcePtr != (CelData *)pixels)
+        make_flat(cel, pixels);
 }
 
 int render_band(int top, int bottom)
@@ -741,7 +815,7 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
         get_corner(&c[i].p, v);
         c[i].x = screen_x[v];
         c[i].y = screen_y[v];
-        c[i].good = good[v];
+        c[i].good = all_good || good[v];
         c[i].outside = outside[v];
     }
     /* Before the many pieces that a face past the eye may take. */

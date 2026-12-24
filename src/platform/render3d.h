@@ -30,9 +30,10 @@ void render_begin(const int eye[3], int axes[3][3]);
 int render_sees(const int pos[3], int radius, int *depth);
 
 /* Place an object's points, 1 to RENDER_MAX_POINTS of them: turned by axes,
- * or not at all when that is NULL, then moved to pos. */
-void render_points(const int (*points)[3], int count, const int pos[3],
-                   int axes[3][3]);
+ * or not at all when that is NULL, then moved to pos. Returns 0 if they are
+ * all beyond one edge of the screen, so that no face of them can show. */
+int render_points(const int (*points)[3], int count, const int pos[3],
+                  int axes[3][3]);
 
 /* Add a face over the last render_points. Corners run clockwise from
  * outside; a triangle repeats its last one. Returns 0 if it can't be seen.
@@ -41,11 +42,12 @@ void render_points(const int (*points)[3], int count, const int pos[3],
 int render_face(const unsigned char corners[4]);
 void render_paint(unsigned int rgb15);
 
-/* render_face for four corners that needn't lie in one plane, such as a cell
- * of a height map. Seen from nearly along it, as on the crest of a hill, it can
- * be turned away as a whole while half of it still shows. This draws that
- * half, where render_face would leave a hole. */
-int render_bent_face(const unsigned char corners[4]);
+/* Add a cell of a height map, in one colour. Its points were given row by row,
+ * side of them to a row, and first is the one with the smallest x and z. The
+ * four needn't lie in one plane. Seen from nearly along it, as on the crest of
+ * a hill, a cell can be turned away as a whole while half of it still shows.
+ * This draws that half, where render_face would leave a hole. */
+void render_grid_cell(int first, int side, unsigned int rgb15);
 
 /* Add a band across the whole screen, from row top to the one before bottom,
  * for a sky or a sea. Rows outside the screen are left out. Returns 0 if none
