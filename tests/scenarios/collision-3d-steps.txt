@@ -14,9 +14,8 @@ press 1335:5:p
 press 1360:5:p
 press 1385:5:p
 press 1580:200:up
-shot 1770 goal
 # Turn round, and look back over the yard from up there.
-press 1800:250:c
+press 1800:200:c
 press 1810:5:p
 press 1835:5:p
 press 1860:5:p
@@ -24,8 +23,11 @@ press 1885:5:p
 press 1910:5:p
 press 1935:5:p
 press 1960:5:p
-shot 2000 back
-press 2100:5:p
+shot 2010 back
+# Looking down as far as it goes, the tower, the bridge and the ground show.
+press 2030:120:c,down
+shot 2170 down
+press 2200:5:p
 
 expect game: menu
 expect game: open 3D collision

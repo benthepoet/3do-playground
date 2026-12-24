@@ -38,6 +38,11 @@ static int go(int pos[3], const Solid *solids, int count, int axis,
     return gone;
 }
 
+static int size_of(int distance)
+{
+    return distance < 0 ? -distance : distance;
+}
+
 /* Along x or z. What it can't pass it tries to step onto. */
 static void walk(Walker *w, const Solid *solids, int count, int axis,
                  int distance)
@@ -53,7 +58,8 @@ static void walk(Walker *w, const Solid *solids, int count, int axis,
     gone = go(w->pos, solids, count, axis, distance, &hit);
     if (gone != distance && w->on_ground
         && go(up, solids, count, 1, WALKER_STEP, &ignored) == WALKER_STEP
-        && go(up, solids, count, axis, distance, &ignored) != gone) {
+        && size_of(go(up, solids, count, axis, distance, &ignored))
+               > size_of(gone)) {
         go(up, solids, count, 1, -WALKER_STEP, &ignored);
         w->behind += up[1] - w->pos[1];
         if (w->behind > WALKER_STEP)

@@ -18,9 +18,11 @@ int solid_sweep(const Solid *solids, int count, const Solid *body, int axis,
                 int distance, unsigned int *touched);
 
 /* An order to draw count solids in, SOLIDS_MAX at most, so that none is painted over one that
- * hides it. order holds their numbers, and is rearranged. Three or more that
- * each hide part of the next, in a ring, have no such order: don't build
- * one. */
+ * hides it. order holds their numbers, and is rearranged. It goes only by the
+ * sides that the eye is beyond, not by what overlaps on the screen. Three or
+ * more that by this rule may each hide the next, in a ring, can come out
+ * wrong, even when a right order exists. So check a new set of solids from
+ * all round. */
 void solid_sort(const Solid *solids, int *order, int count,
                 const int eye[3]);
 
