@@ -6,8 +6,8 @@
 #include "core/shade.h"
 #include "core/view.h"
 
-/* By ISLAND_SAND and so on. */
-static const unsigned int colours[ISLAND_GROUNDS] = {
+/* By ISLAND_SAND and so on, up to ISLAND_WATER. */
+static const unsigned int colours[ISLAND_WATER + 1] = {
     RGB15(28, 25, 15), RGB15(11, 24, 7), RGB15(9, 21, 7), RGB15(18, 17, 15),
     RGB15(9, 23, 25)
 };
@@ -119,6 +119,31 @@ static void make_cell(Island *island, int row, int col, const int to_light[3])
                                                             light);
 }
 
+/* 1 if any of the four cells around a grid point is land. Not for points on
+ * the grid's edge. */
+static int touches_land(const Island *island, int row, int col)
+{
+    return island->kind[row - 1][col - 1] == ISLAND_LAND
+           || island->kind[row - 1][col] == ISLAND_LAND
+           || island->kind[row][col - 1] == ISLAND_LAND
+           || island->kind[row][col] == ISLAND_LAND;
+}
+
+static int open_corners(const Island *island, int row, int col)
+{
+    int open = 0;
+
+    if (!touches_land(island, row + 1, col))
+        open += ISLAND_OPEN_TOP_LEFT;
+    if (!touches_land(island, row + 1, col + 1))
+        open += ISLAND_OPEN_TOP_RIGHT;
+    if (!touches_land(island, row, col + 1))
+        open += ISLAND_OPEN_BOTTOM_RIGHT;
+    if (!touches_land(island, row, col))
+        open += ISLAND_OPEN_BOTTOM_LEFT;
+    return open;
+}
+
 /* Sea next to land, corners included. */
 static void make_shallows(Island *island)
 {
@@ -135,7 +160,8 @@ static void make_shallows(Island *island)
                 for (j = -1; j <= 1; j++)
                     if (island->kind[row + i][col + j] == ISLAND_LAND)
                         island->kind[row][col] = ISLAND_SHALLOW;
-            island->ground[row][col] = ISLAND_WATER;
+            island->ground[row][col] = (unsigned char)(
+                ISLAND_WATER + open_corners(island, row, col));
             island->shade[row][col] = 8;
             island->colour[row][col] = (unsigned short)colours[ISLAND_WATER];
         }

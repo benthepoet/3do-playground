@@ -841,18 +841,19 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         add_picture(x, y, u, v, w, h);
         return;
     }
+    i = face_texture->colours[texture_pixel(face_texture, CUT_LEVEL,
+                                            u >> CUT_LEVEL, v >> CUT_LEVEL)];
+    if (i == 0) /* see-through */
+        return;
     memcpy(&in[0], &a->p, sizeof(ViewPoint));
     memcpy(&in[1], &b->p, sizeof(ViewPoint));
     memcpy(&in[2], &c->p, sizeof(ViewPoint));
     memcpy(&in[3], &d->p, sizeof(ViewPoint));
     cel_unpainted = cel_count;
     add_cut_face(in);
-    if (cel_count > cel_unpainted) {
-        i = texture_pixel(face_texture, CUT_LEVEL, u >> CUT_LEVEL,
-                          v >> CUT_LEVEL);
-        render_paint(shade_colour(face_texture->colours[i],
+    if (cel_count > cel_unpainted)
+        render_paint(shade_colour((unsigned int)i,
                                   face_shade * (FIX_ONE / 8)));
-    }
 }
 
 void render_textured(const unsigned char corners[4], const Texture *texture,

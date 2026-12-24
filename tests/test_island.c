@@ -225,9 +225,21 @@ static void test_waves(void)
     CHECK_EQ(left_out > 0, 1);
 }
 
+/* 1 if none of the cells that meet at a grid point is land. */
+static int is_open(int row, int col)
+{
+    int i;
+
+    for (i = 0; i < 4; i++)
+        if (island.kind[row - (i >> 1)][col - (i & 1)] == ISLAND_LAND)
+            return 0;
+    return 1;
+}
+
 /* What the pictures go by. */
 static void test_grounds(void)
 {
+    int faded = 0;
     int seen = 0;
     int row;
     int col;
@@ -238,15 +250,29 @@ static void test_grounds(void)
             if (island.kind[row][col] == ISLAND_DEEP)
                 continue;
             ground = island.ground[row][col];
-            seen |= 1 << ground;
-            CHECK_EQ(ground == ISLAND_WATER,
+            CHECK_EQ(ground >= ISLAND_WATER,
                      island.kind[row][col] == ISLAND_SHALLOW);
+            if (ground >= ISLAND_WATER) {
+                CHECK_EQ(ground - ISLAND_WATER,
+                         is_open(row + 1, col) * ISLAND_OPEN_TOP_LEFT
+                             + is_open(row + 1, col + 1)
+                                   * ISLAND_OPEN_TOP_RIGHT
+                             + is_open(row, col + 1)
+                                   * ISLAND_OPEN_BOTTOM_RIGHT
+                             + is_open(row, col) * ISLAND_OPEN_BOTTOM_LEFT);
+                /* It touches land, so it is never open all round. */
+                CHECK_EQ(ground < ISLAND_GROUNDS - 1, 1);
+                faded += ground > ISLAND_WATER;
+                ground = ISLAND_WATER;
+            }
+            seen |= 1 << ground;
             CHECK_EQ(island.shade[row][col] >= 1, 1);
             CHECK_EQ(island.shade[row][col] <= 8, 1);
             if (island.tree[row][col])
                 CHECK_EQ(ground == ISLAND_GRASS || ground == ISLAND_WOODS, 1);
         }
-    CHECK_EQ(seen, (1 << ISLAND_GROUNDS) - 1);
+    CHECK_EQ(seen, (1 << (ISLAND_WATER + 1)) - 1);
+    CHECK_EQ(faded > 20, 1);
 }
 
 int main(void)

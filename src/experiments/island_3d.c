@@ -9,6 +9,7 @@
 
 #include "mem.h"
 #include "operror.h"
+#include "string.h"
 
 #include "core/camera.h"
 #include "core/fix.h"
@@ -69,6 +70,8 @@ static const Band sea[] = {
     { FIX(18), RGB15(4, 11, 21) }
 };
 
+/* Behind the water of cells so far off that they are drawn plain. */
+#define SEA_FAR   sea[2].rgb15
 #define SEA_BANDS ((int)(sizeof(sea) / sizeof(sea[0])))
 #define HAZE_ROWS 12
 #define HAZE_LOW  RGB15(20, 25, 30)
@@ -85,9 +88,9 @@ typedef struct Block {
     int points[RENDER_MAX_POINTS][3];
 } Block;
 
-/* By ISLAND_SAND and so on. */
-static void (*const makers[ISLAND_GROUNDS])(Texture *) = {
-    texture_sand, texture_grass, texture_woods, texture_rock, texture_water
+/* By ISLAND_SAND and so on, up to ISLAND_WATER. */
+static void (*const makers[ISLAND_WATER])(Texture *) = {
+    texture_sand, texture_grass, texture_woods, texture_rock
 };
 
 static Island island;
@@ -175,10 +178,11 @@ static void make_pictures(void)
     int i;
     int j;
 
-    for (i = 0; i < ISLAND_GROUNDS; i++) {
+    for (i = 0; i < ISLAND_WATER; i++)
         makers[i](&pictures[i]);
-        average[i] = texture_average(&pictures[i]);
-    }
+    texture_waters(&pictures[ISLAND_WATER]);
+    for (i = 0; i < ISLAND_GROUNDS; i++)
+        average[i] = texture_average(&pictures[i], SEA_FAR);
     for (i = 0; i < ISLAND_CELLS; i++)
         for (j = 0; j < ISLAND_CELLS; j++)
             if (island.kind[i][j] != ISLAND_DEEP)
@@ -442,6 +446,17 @@ static void draw_island(void)
     }
 }
 
+/* All the pictures of water have the same palette. */
+static void ripple(void)
+{
+    int i;
+
+    texture_ripple(&pictures[ISLAND_WATER], phase);
+    for (i = ISLAND_WATER + 1; i < ISLAND_GROUNDS; i++)
+        memcpy(pictures[i].colours, pictures[ISLAND_WATER].colours,
+               sizeof(pictures[i].colours));
+}
+
 static void read_pad(const Pad *pad, int steps)
 {
     int low;
@@ -488,7 +503,7 @@ static Err island_frame(const Pad *pad)
     if (err < 0)
         return err;
     if (pictures != NULL)
-        texture_ripple(&pictures[ISLAND_WATER], phase);
+        ripple();
     draw_waves(axes);
     draw_island();
     err = render_end(&dropped);

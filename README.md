@@ -90,7 +90,7 @@ You can fly through a crate. What is closest to the eye then turns blocky, and a
 | P | Stop the waves, or start them |
 | C with P | Turn the camera a sixteenth of a circle |
 
-**Textured island.** The same island with pictures on the ground: grass, sand, rock, and shallow water that ripples while the waves roll. The pictures are made when it opens, by `src/core/texture.c`. The ripples are only a change of palette. A cell seen nearly edge-on is drawn in the picture's average colour.
+**Textured island.** The same island with pictures on the ground: grass, sand, rock, and shallow water that ripples while the waves roll. The pictures are made when it opens, by `src/core/texture.c`. The ripples are only a change of palette. Towards the open sea the water gets darker and breaks up into see-through blocks, so that it fades into the sea behind it. A cell seen nearly edge-on is drawn in the picture's average colour.
 
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 

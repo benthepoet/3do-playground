@@ -30,8 +30,7 @@ static void check_texture(void (*make)(Texture *))
         CHECK_EQ(t.words[texture_start(2) + y * 2 + 1], 0);
 }
 
-/* How much the pixels of two columns, or two rows, differ. Colour numbers go
- * round for water, so take the shorter way for all. */
+/* How much the pixels of two columns, or two rows, differ. */
 static int step_between(const Texture *t, int a, int b, int rows)
 {
     int sum = 0;
@@ -41,8 +40,7 @@ static int step_between(const Texture *t, int a, int b, int rows)
     for (i = 0; i < TEXTURE_SIZE; i++) {
         d = rows ? texture_pixel(t, 0, i, a) - texture_pixel(t, 0, i, b)
                  : texture_pixel(t, 0, a, i) - texture_pixel(t, 0, b, i);
-        d &= 15;
-        sum += d > 8 ? 16 - d : d;
+        sum += d < 0 ? -d : d;
     }
     return sum;
 }
@@ -70,53 +68,108 @@ static void check_ground(void (*make)(Texture *))
     }
 }
 
+static Texture waters[TEXTURE_WATERS];
+
+static int clear_at(int open, int x, int y)
+{
+    return texture_pixel(&waters[open], 0, x, y) == 0;
+}
+
 static void test_water(void)
 {
-    static Texture a;
-    static Texture b;
-    int differ = 0;
-    int first;
-    int now;
+    const Texture *t;
+    int gone[TEXTURE_WATERS];
+    int open;
+    int more;
+    int x;
+    int y;
     int i;
 
-    texture_water(&a);
-    texture_water(&b);
+    texture_waters(waters);
+    for (open = 0; open < TEXTURE_WATERS; open++) {
+        t = &waters[open];
+        CHECK_EQ(t->colours[0], 0);
+        for (i = 1; i < 16; i++)
+            CHECK_EQ(t->colours[i] != 0, 1);
+        gone[open] = 0;
+        for (y = 0; y < TEXTURE_SIZE; y++)
+            for (x = 0; x < TEXTURE_SIZE; x++) {
+                gone[open] += clear_at(open, x, y);
+                /* Blocks of 2 by 2, so the middle size is the same. */
+                CHECK_EQ(texture_pixel(t, 0, x, y),
+                         texture_pixel(t, 1, x >> 1, y >> 1));
+                CHECK_EQ(texture_pixel(t, 2, x >> 2, y >> 2),
+                         texture_pixel(t, 0, x & ~3, y & ~3));
+                if (x >= 4)
+                    CHECK_EQ(texture_pixel(t, TEXTURE_MOVED, x - 4, y),
+                             texture_pixel(t, 0, x, y));
+            }
+        /* An open corner has no water, and any other has. */
+        CHECK_EQ(clear_at(open, 0, 0), open & 1);
+        CHECK_EQ(clear_at(open, 31, 0), open >> 1 & 1);
+        CHECK_EQ(clear_at(open, 31, 31), open >> 2 & 1);
+        CHECK_EQ(clear_at(open, 0, 31), open >> 3 & 1);
+    }
+    CHECK_EQ(gone[0], 0);
+    /* With one more open corner, no water comes back. */
+    for (open = 0; open < TEXTURE_WATERS; open++)
+        for (i = 0; i < 4; i++) {
+            more = open | 1 << i;
+            if (more == open)
+                continue;
+            CHECK_EQ(gone[more] > gone[open], 1);
+            for (y = 0; y < TEXTURE_SIZE; y++)
+                for (x = 0; x < TEXTURE_SIZE; x++)
+                    if (clear_at(open, x, y))
+                        CHECK_EQ(clear_at(more, x, y), 1);
+        }
+    /* Open along the top, it thins out all the way up. */
+    for (i = 0, y = 0; y < TEXTURE_SIZE; y++)
+        for (x = 0; x < TEXTURE_SIZE; x++)
+            i += clear_at(3, x, y) ? (y < 16 ? 1 : -1) : 0;
+    CHECK_EQ(i > 100, 1);
+}
+
+static int light_of(unsigned int c)
+{
+    return (int)((c >> 10 & 31) + (c >> 5 & 31) + (c & 31));
+}
+
+static void test_ripple(void)
+{
+    static Texture b;
+    unsigned int first;
+    unsigned int now;
+    int phase;
+    int differ;
+    int i;
+
+    b = waters[0];
+    first = texture_average(&b, 0);
+    for (phase = 0; phase < ANGLE_FULL; phase += ANGLE_FULL / 64) {
+        texture_ripple(&b, phase);
+        CHECK_EQ(b.colours[0], 0);
+        /* No sharp step from one height to the next, the last one and the
+         * first included, in the light ones and in the dark. */
+        for (i = 0; i < 10; i++)
+            CHECK_NEAR(light_of(b.colours[1 + i]),
+                       light_of(b.colours[1 + (i + 1) % 10]), 5);
+        for (i = 0; i < 5; i++)
+            CHECK_NEAR(light_of(b.colours[11 + i]),
+                       light_of(b.colours[11 + (i + 1) % 5]), 5);
+        /* It stays about as light all the time. */
+        now = texture_average(&b, 0);
+        CHECK_NEAR((int)(now >> 10), (int)(first >> 10), 2);
+        CHECK_NEAR((int)(now >> 5 & 31), (int)(first >> 5 & 31), 2);
+        CHECK_NEAR((int)(now & 31), (int)(first & 31), 2);
+    }
     texture_ripple(&b, ANGLE_FULL / 2);
-    for (i = 0; i < TEXTURE_WORDS; i++)
-        CHECK_EQ(a.words[i] == b.words[i], 1);
-    for (i = 0; i < 16; i++) {
-        /* Half way round, the bright ones are the opposite ones. */
-        CHECK_EQ(a.colours[i], b.colours[(i + 8) & 15]);
-        differ += a.colours[i] != b.colours[i];
-    }
+    for (differ = 0, i = 0; i < 16; i++)
+        differ += b.colours[i] != waters[0].colours[i];
     CHECK_EQ(differ > 0, 1);
-    /* Blocks of 2 by 2, so the middle size is the same picture. */
-    for (i = 0; i < 32 * 32; i++)
-        CHECK_EQ(texture_pixel(&a, 0, i & 31, i >> 5),
-                 texture_pixel(&a, 1, (i & 31) >> 1, i >> 6));
-    /* The smaller sizes take single pixels of the largest. */
-    for (i = 0; i < 16 * 16; i++)
-        CHECK_EQ(texture_pixel(&a, 1, i & 15, i >> 4),
-                 texture_pixel(&a, 0, (i & 15) * 2, (i >> 4) * 2));
-    for (i = 0; i < 8 * 8; i++)
-        CHECK_EQ(texture_pixel(&a, 2, i & 7, i >> 3),
-                 texture_pixel(&a, 0, (i & 7) * 4, (i >> 3) * 4));
-    /* Colour 0 is the brightest now, and 15 is as near to it as 1. */
-    for (i = 1; i < 8; i++)
-        CHECK_EQ(a.colours[i], a.colours[16 - i]);
-    CHECK_EQ(a.colours[15] != a.colours[8], 1);
-    /* It stays about as light all the time, even at the smallest size. */
-    first = (int)texture_average(&a);
-    for (i = 0; i < 16; i++) {
-        texture_ripple(&b, i * (ANGLE_FULL / 16));
-        now = (int)texture_average(&b);
-        CHECK_NEAR(now >> 10, first >> 10, 2);
-        CHECK_NEAR(now >> 5 & 31, first >> 5 & 31, 2);
-        CHECK_NEAR(now & 31, first & 31, 2);
-    }
     texture_ripple(&b, ANGLE_FULL); /* all the way round */
     for (i = 0; i < 16; i++)
-        CHECK_EQ(a.colours[i], b.colours[i]);
+        CHECK_EQ(b.colours[i], waters[0].colours[i]);
 }
 
 static void test_average(void)
@@ -127,7 +180,10 @@ static void test_average(void)
     texture_grass(&t);
     for (i = 0; i < 16; i++)
         t.colours[i] = 10 << 10 | 20 << 5 | 30;
-    CHECK_EQ(texture_average(&t), 10 << 10 | 20 << 5 | 30);
+    CHECK_EQ(texture_average(&t, 0), 10 << 10 | 20 << 5 | 30);
+    for (i = 0; i < 16; i++)
+        t.colours[i] = 0;
+    CHECK_EQ(texture_average(&t, 7 << 10 | 8 << 5 | 9), 7 << 10 | 8 << 5 | 9);
 }
 
 int main(void)
@@ -141,8 +197,8 @@ int main(void)
     check_ground(texture_woods);
     check_ground(texture_sand);
     check_ground(texture_rock);
-    check_ground(texture_water);
     test_water();
+    test_ripple();
     test_average();
     CHECK_EQ(texture_start(TEXTURE_MOVED) + 32 * texture_stride(TEXTURE_MOVED),
              TEXTURE_WORDS);

@@ -3,6 +3,8 @@
 #include "core/rotate.h"
 #include "core/shade.h"
 
+#include "string.h"
+
 int texture_start(int level)
 {
     static const int starts[TEXTURE_LEVELS + 1] = {
@@ -322,51 +324,115 @@ void texture_rock(Texture *t)
     finish(t);
 }
 
-/* In blocks of 2 by 2, or its smooth curves look finer than the other
- * grounds, which are all grain. */
-void texture_water(Texture *t)
+/* The colour numbers of water: 0 is see-through, then the light heights, then
+ * the dark ones, each of which is two light ones. */
+#define LIGHT 10
+#define DARK  (LIGHT / 2)
+
+/* Colour a block of 2 by 2, at x and y in the middle size, in every size and
+ * the moved copy. */
+static void put_block(Texture *t, int x, int y, int colour)
 {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        put(t, 0, x * 2 + (i & 1), y * 2 + (i >> 1), colour);
+        if (x >= 2)
+            put(t, TEXTURE_MOVED, x * 2 - 4 + (i & 1), y * 2 + (i >> 1),
+                colour);
+    }
+    put(t, 1, x, y, colour);
+    if (!((x | y) & 1))
+        put(t, 2, x >> 1, y >> 1, colour);
+}
+
+/* All at once, because the noise takes the 3DO long to work out.
+ *
+ * In blocks of 2 by 2, or its smooth curves look finer than the other
+ * grounds, which are all grain. */
+void texture_waters(Texture waters[TEXTURE_WATERS])
+{
+    int near_corner[4]; /* 256 together */
     int x;
     int y;
     int i;
     int c;
+    int k;
+    int open;
+    int most;
+    int dark;
 
-    start(t);
-    texture_ripple(t, 0); /* finish needs some colours */
-    for (y = 0; y < TEXTURE_SIZE; y++)
-        for (x = 0; x < TEXTURE_SIZE; x++) {
-            c = noise(x & ~1, y & ~1, 8, 7) / 8 + speckle(x >> 1, y >> 1) * 2;
-            put(t, 0, x, y, c & 15);
+    start(waters);
+    texture_ripple(waters, 0); /* finish needs some colours */
+    for (y = 0; y < TEXTURE_SIZE; y += 2)
+        for (x = 0; x < TEXTURE_SIZE; x += 2) {
+            c = noise(x, y, 8, 7) / 8 + speckle(x >> 1, y >> 1) * 2;
+            for (i = 0; i < 4; i++)
+                put(waters, 0, x + (i & 1), y + (i >> 1), 1 + c % LIGHT);
         }
-    finish(t);
+    finish(waters);
     /* The average of two heights that go round means nothing, so the smaller
      * sizes take single pixels instead. */
     for (i = 1; i < TEXTURE_LEVELS; i++)
         for (y = 0; y < TEXTURE_SIZE >> i; y++)
             for (x = 0; x < TEXTURE_SIZE >> i; x++)
-                put(t, i, x, y, texture_pixel(t, 0, x << i, y << i));
+                put(waters, i, x, y, texture_pixel(waters, 0, x << i, y << i));
+
+    for (i = 1; i < TEXTURE_WATERS; i++)
+        memcpy(&waters[i], waters, sizeof(Texture));
+    for (y = 0; y < 16; y++)
+        for (x = 0; x < 16; x++) {
+            near_corner[0] = (16 - x) * (16 - y);
+            near_corner[1] = x * (16 - y);
+            near_corner[2] = x * y;
+            near_corner[3] = (16 - x) * y;
+            /* A block is there up to this openness, 40 to 230: patches, with
+             * ragged edges. */
+            most = 40 + (noise(x * 2, y * 2, 8, 8)
+                         + lattice(x * 2, y * 2, 2, 9) * 2) / 4;
+            dark = 1 + LIGHT + (texture_pixel(waters, 1, x, y) - 1) / 2;
+            for (i = 1; i < TEXTURE_WATERS; i++) {
+                open = 0;
+                for (k = 0; k < 4; k++)
+                    if (i >> k & 1)
+                        open += near_corner[k];
+                if (open > most)
+                    put_block(&waters[i], x, y, 0);
+                else if (open * 3 > most * 2)
+                    put_block(&waters[i], x, y, dark);
+            }
+        }
 }
 
 void texture_ripple(Texture *t, int phase)
 {
-    /* From the brightest to the darkest, half way round. Between the sand and
-     * the open sea, and with no sharp step, so that no lines show. */
-    static const unsigned short glint[9] = {
-        RGB15(11, 24, 28), RGB15(11, 24, 28), RGB15(10, 23, 27),
-        RGB15(9, 21, 27), RGB15(8, 20, 26), RGB15(7, 19, 25),
-        RGB15(6, 17, 25), RGB15(5, 16, 24), RGB15(5, 16, 24)
+    /* From the brightest to the darkest, half way round, with no sharp step,
+     * so that no lines show. The dark ones lie between the others and the open
+     * sea. */
+    static const unsigned short light[LIGHT / 2 + 1] = {
+        RGB15(11, 24, 28), RGB15(10, 23, 27), RGB15(9, 21, 27),
+        RGB15(7, 19, 26), RGB15(6, 17, 25), RGB15(5, 16, 24)
     };
-    int bright = (phase & ANGLE_MASK) / (ANGLE_FULL / 16);
+    static const unsigned short dark[DARK / 2 + 1] = {
+        RGB15(7, 17, 25), RGB15(6, 15, 24), RGB15(5, 13, 22)
+    };
+    int turn = (phase & ANGLE_MASK) * LIGHT / ANGLE_FULL;
     int away;
     int i;
 
-    for (i = 0; i < 16; i++) {
-        away = (i - bright) & 15;
-        t->colours[i] = glint[away > 8 ? 16 - away : away];
+    t->colours[0] = 0;
+    for (i = 0; i < LIGHT; i++) {
+        away = i < turn ? turn - i : i - turn;
+        t->colours[1 + i] = light[away > LIGHT / 2 ? LIGHT - away : away];
+    }
+    turn >>= 1;
+    for (i = 0; i < DARK; i++) {
+        away = i < turn ? turn - i : i - turn;
+        t->colours[1 + LIGHT + i] = dark[away > DARK / 2 ? DARK - away : away];
     }
 }
 
-unsigned int texture_average(const Texture *t)
+unsigned int texture_average(const Texture *t, unsigned int behind)
 {
     unsigned int r = 32;
     unsigned int g = 32;
@@ -376,6 +442,8 @@ unsigned int texture_average(const Texture *t)
 
     for (i = 0; i < 64; i++) { /* the smallest size */
         c = t->colours[texture_pixel(t, TEXTURE_LEVELS - 1, i & 7, i >> 3)];
+        if (c == 0)
+            c = behind;
         r += c >> 10 & 31;
         g += c >> 5 & 31;
         b += c & 31;

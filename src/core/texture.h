@@ -19,7 +19,7 @@
  * Pixels are 4 bits, the leftmost in a word's highest bits. */
 typedef struct Texture {
     unsigned int words[TEXTURE_WORDS];
-    unsigned short colours[16]; /* RGB15, never 0 */
+    unsigned short colours[16]; /* RGB15; 0 is see-through */
 } Texture;
 
 /* Where the pixels of a size, or of TEXTURE_MOVED, start in words, and the
@@ -41,14 +41,22 @@ void texture_woods(Texture *t); /* darker grass */
 void texture_sand(Texture *t);
 void texture_rock(Texture *t);
 
-/* Shallow water. Its colour numbers are heights that go round, 15 being next
- * to 0, so moving the bright ones in the palette moves the ripples. Call
- * texture_ripple for each frame: the pixels stay as they are. phase is an
- * angle, ANGLE_FULL to a round. */
-void texture_water(Texture *t);
+/* Shallow water. Its colour numbers are heights that go round, so moving the
+ * bright ones in the palette moves the ripples. Call texture_ripple for each
+ * frame: the pixels stay as they are. phase is an angle, ANGLE_FULL to a
+ * round.
+ *
+ * There is a picture for each set of corners where the open sea starts: add 1
+ * for the top left, 2 for the top right, 4 for the bottom right and 8 for the
+ * bottom left. Towards those it gets darker, and more and more of it is
+ * see-through, colour number 0. Two that share an edge fit together if they
+ * agree on its ends. */
+#define TEXTURE_WATERS 16
+void texture_waters(Texture waters[TEXTURE_WATERS]);
 void texture_ripple(Texture *t, int phase);
 
-/* The average colour, RGB15, for a face drawn without the picture. */
-unsigned int texture_average(const Texture *t);
+/* The average colour, RGB15, for a face drawn without the picture. behind is
+ * the colour that shows where the picture is see-through. */
+unsigned int texture_average(const Texture *t, unsigned int behind);
 
 #endif
