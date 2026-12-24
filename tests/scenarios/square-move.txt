@@ -4,6 +4,7 @@
 press 600:5:a
 shot 950 start
 shot 951 start-next
+shot 952 start-third
 press 1000:5:a
 press 1100:30:right
 press 1200:5:a

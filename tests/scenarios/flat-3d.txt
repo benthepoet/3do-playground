@@ -4,11 +4,13 @@
 press 600:5:down
 shot 650 chosen
 shot 651 chosen-next
+shot 653 chosen-third
 # Held for half a second, the A that starts it must not lift the camera.
 press 700:30:a
 press 800:5:x
 shot 900 start
 shot 901 start-next
+shot 903 start-third
 # One step turns every shape, by the same angle at any frame rate.
 press 920:15:c
 press 925:5:p

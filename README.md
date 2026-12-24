@@ -240,7 +240,7 @@ To add one, write the file, run `make smoke SCENARIO=<name>`, and look at the ne
 When a picture differs, `make smoke` says how many pixels and where, and saves a `.diff.png` with the changes in white. If the change is what you wanted, approve it. The pull request then shows the old and new pictures side by side, so **look at them before you merge**: approving a wrong picture makes the test pass.
 
 - Take shots when the screen is still, or at a moment that always comes on the same frame. After a change to loading times, a shot of something moving will differ.
-- For each kind of still screen, have one scenario take two shots, one game loop apart, while the game keeps flipping buffers. The display has two buffers, and a fault in one shows only on every other loop. One loop is 1 frame if the game runs at 60 loops a second, as the menu and the moving square do, 2 at 30 and 3 at 20.
+- For each kind of still screen, have one scenario take three shots, one game loop apart, while the game keeps flipping buffers. The display has three buffers, and a fault in one shows only on every third loop. One loop is 1 frame if the game runs at 60 loops a second, as the menu and the moving square do, 2 at 30 and 3 at 20.
 - End with a press that makes the game log something. A game that hung on the last screen would otherwise pass.
 - Start other debug output with something else than `game: `, and scenarios ignore it.
 - This compares what Opera draws. It can't show overscan, colours on a CRT, or frame times on a console. It may also miss flicker and tearing from drawing on the screen that is on show, because a shot shows only one moment.
