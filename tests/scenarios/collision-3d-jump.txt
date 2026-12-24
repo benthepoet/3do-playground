@@ -1,0 +1,21 @@
+# The other way up: jump onto the red block, from there onto the next one, and
+# from there onto the tower. The log says how high you got: 3, 4 and 6 would
+# all be 0 if a jump failed.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 700:5:a
+press 800:5:x
+press 850:25:r
+press 900:120:up
+press 1050:5:a
+press 1050:30:up
+press 1150:5:a
+press 1150:23:r
+press 1250:5:a
+press 1250:62:up
+press 1400:5:p
+
+expect game: menu
+expect game: open 3D collision
+expect game: left 9 6 5

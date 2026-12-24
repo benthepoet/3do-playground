@@ -30,6 +30,16 @@ void camera_init(Camera *c, int reach, int low)
     c->low = low;
 }
 
+void camera_look(int *yaw, int *pitch, unsigned int held, int ticks)
+{
+    *yaw = (*yaw + axis(held, PAD_RIGHT, PAD_LEFT) * ticks * CAMERA_TURN)
+           & ANGLE_MASK;
+    if (held & PAD_C)
+        *pitch = clamp(*pitch + axis(held, PAD_UP, PAD_DOWN) * ticks
+                                    * CAMERA_TURN,
+                       -CAMERA_PITCH, CAMERA_PITCH);
+}
+
 void camera_step(Camera *c, unsigned int held, int ticks)
 {
     int fwd = axis(held, PAD_UP, PAD_DOWN) * ticks;
@@ -38,13 +48,9 @@ void camera_step(Camera *c, unsigned int held, int ticks)
     int s;
     int k;
 
-    c->yaw = (c->yaw + axis(held, PAD_RIGHT, PAD_LEFT) * ticks * CAMERA_TURN)
-             & ANGLE_MASK;
-    if (held & PAD_C) {
-        c->pitch = clamp(c->pitch + fwd * CAMERA_TURN,
-                         -CAMERA_PITCH, CAMERA_PITCH);
+    camera_look(&c->yaw, &c->pitch, held, ticks);
+    if (held & PAD_C)
         fwd = 0;
-    }
     /* Level flight: looking down doesn't make it sink. */
     s = angle_sin(c->yaw);
     k = angle_cos(c->yaw);

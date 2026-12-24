@@ -1,0 +1,33 @@
+# The yard as it opens. Two of the three shots are one game loop apart, at 60
+# loops a second or at 30, so they show both screen buffers. The readout is
+# hidden, because its time changes.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 700:5:a
+press 800:5:x
+shot 900 start
+shot 901 start-next
+shot 902 start-third
+# Walk through the doorway and against the block behind it, which stops you
+# and lights up for as long as you push.
+press 950:400:up
+shot 1300 push
+press 1370:5:p
+# P went back to the start. Step to the right, as far as the yard's wall.
+press 1400:220:r
+press 1650:5:p
+# Back in the menu, no memory is missing. A second visit starts afresh.
+press 1750:30:l,r
+press 1760:5:x
+press 1900:5:a
+press 2000:5:p
+
+expect game: menu
+expect game: open 3D collision
+expect game: left 0 0 25
+expect game: left 31 0 -26
+expect game: closed 3D collision, lost 0 bytes
+expect game: menu
+expect game: open 3D collision
+expect game: left 0 0 -26
