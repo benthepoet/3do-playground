@@ -1022,7 +1022,7 @@ void render_grid_picture(int first, int side, const Texture *texture,
     cel = &cels[cel_count++];
     level = 0;
     if (wide <= TEXTURE_SIZE * 3 / 4 && high <= TEXTURE_SIZE * 3 / 4)
-        level = 1; /* as add_picture does. The next is never this small */
+        level = 1; /* few cells are small enough for the next size */
     bits = TEXTURE_BITS - level;
 
     /* Move each corner out, at right angles to the diagonal between its two

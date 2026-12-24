@@ -90,6 +90,13 @@ static void test_water(void)
         differ += a.colours[i] != b.colours[i];
     }
     CHECK_EQ(differ > 0, 1);
+    /* The smaller sizes take single pixels of the largest. */
+    for (i = 0; i < 16 * 16; i++)
+        CHECK_EQ(texture_pixel(&a, 1, i & 15, i >> 4),
+                 texture_pixel(&a, 0, (i & 15) * 2, (i >> 4) * 2));
+    for (i = 0; i < 8 * 8; i++)
+        CHECK_EQ(texture_pixel(&a, 2, i & 7, i >> 3),
+                 texture_pixel(&a, 0, (i & 7) * 4, (i >> 3) * 4));
     /* Colour 0 is the brightest now, and 15 is as near to it as 1. */
     for (i = 1; i < 8; i++)
         CHECK_EQ(a.colours[i], a.colours[16 - i]);

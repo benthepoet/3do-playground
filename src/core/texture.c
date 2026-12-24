@@ -27,8 +27,11 @@ int texture_pixel(const Texture *t, int level, int x, int y)
 
 static void put(Texture *t, int level, int x, int y, int colour)
 {
-    t->words[texture_start(level) + y * texture_stride(level) + (x >> 3)]
-        |= (unsigned int)colour << (28 - 4 * (x & 7));
+    unsigned int *word = &t->words[texture_start(level)
+                                   + y * texture_stride(level) + (x >> 3)];
+    int shift = 28 - 4 * (x & 7);
+
+    *word = (*word & ~(15u << shift)) | (unsigned int)colour << shift;
 }
 
 /* 0 to 3, the same every time, with no pattern that shows. */
@@ -321,25 +324,15 @@ void texture_rock(Texture *t)
 
 void texture_water(Texture *t)
 {
-    int below[257]; /* how many pixels have less than each noise value */
     int x;
     int y;
     int i;
 
-    for (i = 0; i <= 256; i++)
-        below[i] = 0;
-    for (y = 0; y < TEXTURE_SIZE; y++)
-        for (x = 0; x < TEXTURE_SIZE; x++)
-            below[noise(x, y, 8, 7) + 1]++;
-    for (i = 1; i <= 256; i++)
-        below[i] += below[i - 1];
     start(t);
     ramp(t, RGB15(4, 18, 22), RGB15(20, 30, 31)); /* finish needs some colours */
-    /* Twice round all the heights, and each about equally common, or the
-     * water would grow lighter and darker as the ripples move. */
     for (y = 0; y < TEXTURE_SIZE; y++)
         for (x = 0; x < TEXTURE_SIZE; x++)
-            put(t, 0, x, y, below[noise(x, y, 8, 7)] / 32 & 15);
+            put(t, 0, x, y, noise(x, y, 8, 7) / 8 & 15);
     finish(t);
     /* The average of two heights that go round means nothing, so the smaller
      * sizes take single pixels instead. */
