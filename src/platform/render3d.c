@@ -87,6 +87,7 @@ static unsigned char good[RENDER_MAX_POINTS]; /* in front, near the screen:
                                                * only if not all_good */
 static unsigned char outside[RENDER_MAX_POINTS]; /* OUT_ bits */
 static int all_good;
+static int all_ahead; /* none is nearer than the near plane */
 static int have_turned;
 static mat33f16 turn;       /* object, then view */
 static mat33f16 *placed_by; /* what the last points went through */
@@ -248,10 +249,22 @@ static void need_turned(void)
     have_turned = 1;
 }
 
+/* The OUT_ bits of a point in front of the near plane, by its place on the
+ * screen, as points_pixels finds them. */
+static int pixel_outside(const s32 *p)
+{
+    int x = SCREEN_W / 2 + (int)(p[0] >> 16);
+    int y = SCREEN_H / 2 - (int)(p[1] >> 16);
+
+    return (x < 0 ? OUT_LEFT : x >= SCREEN_W ? OUT_RIGHT : 0)
+           | (y < 0 ? OUT_TOP : y >= SCREEN_H ? OUT_BOTTOM : 0);
+}
+
 /* The matrix call checks nothing. Behind the eye its x and y mean nothing. In
  * front they can't have wrapped: that takes |x| over 163 at the near plane,
- * and points are within 120. Sets all_good, and returns the OUT_ bits that all
- * of the points share. good is filled in only if some point isn't. */
+ * and points are within 120. Sets all_good and all_ahead, and returns the OUT_
+ * bits that all of the points in front share. good is filled in only if some
+ * point isn't, and outside is left to fill in for those behind. */
 static int find_pixels(int count)
 {
     int done = 0;
@@ -259,6 +272,7 @@ static int find_pixels(int count)
     int n;
 
     all_good = 1;
+    all_ahead = 1;
     for (;;) {
         n = points_pixels(projected[done], &screen_x[done], &screen_y[done],
                           count - done, &outside[done]);
@@ -276,6 +290,13 @@ static int find_pixels(int count)
             all_good = 0;
         }
         good[done] = 0;
+        if (projected[done][2] >= VIEW_NEAR) {
+            n = pixel_outside(projected[done]);
+            outside[done] = (unsigned char)n;
+            shared &= n;
+        } else {
+            all_ahead = 0;
+        }
         if (++done == count)
             return shared;
     }
@@ -327,11 +348,11 @@ int render_points(const int (*points)[3], int count, const int pos[3],
     MulManyVec3Mat33DivZ_F16(&job);
 
     shared = find_pixels(count);
-    if (all_good)
+    if (all_ahead)
         return shared == 0;
     need_turned();
     for (i = 0; i < count; i++)
-        if (!good[i]) {
+        if (projected[i][2] < VIEW_NEAR) {
             j = view_outside((int)turned[i][0], (int)turned[i][1],
                              (int)turned[i][2]);
             outside[i] = (unsigned char)j;
@@ -489,6 +510,14 @@ static void add_halves(int *x, int *y)
     add_quad(x, y);
 }
 
+/* 1 if both halves of a cell are turned away, corners in pixels. */
+static __inline int halves_away(int x0, int y0, int x1, int y1, int x2, int y2,
+                                int x3, int y3)
+{
+    return (x2 - x0) * (y2 - y1) <= (x2 - x1) * (y2 - y0)
+           && (x3 - x0) * (y3 - y2) <= (x3 - x2) * (y3 - y0);
+}
+
 /* What render_face, add_quad, place_cel and render_paint do, in one place: a
  * height map calls this for every cell, and those calls were the larger part
  * of its time. */
@@ -534,6 +563,8 @@ void render_grid_cell(int first, int side, unsigned int rgb15)
     y0 = sy[side];
     y1 = sy[side + 1];
     if ((x2 - x0) * (y3 - y1) <= (x3 - x1) * (y2 - y0)) {
+        if (halves_away(x0, y0, x1, y1, x2, y2, x3, y3))
+            return;
         x[0] = x0;
         x[1] = x1;
         x[2] = x2;
@@ -1110,7 +1141,8 @@ void render_grid_picture(int first, int side, const Texture *texture,
         high = size_of(up_y);
     if (down_x * up_y - up_x * down_y
         <= THIN_PIXELS * (wide > high ? wide : high)) {
-        add_plain(first, side, rgb15);
+        if (!halves_away(x0, y0, x1, y1, x2, y2, x3, y3))
+            add_plain(first, side, rgb15);
         return;
     }
     if (split_steep && (wide > STEEP_PIXELS || high > STEEP_PIXELS)) {

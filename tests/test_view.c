@@ -1,5 +1,6 @@
 /* PC tests for src/core/view.c. */
 #include "check_near.h"
+#include "core/rotate.h"
 #include "core/view.h"
 
 static ViewPoint at(int x, int y, int z, int tag)
@@ -175,8 +176,49 @@ static void test_clip(void)
     CHECK_EQ(gone > 1000, 1);
 }
 
+/* The quick sum never drops a ball that the exact one keeps, and rarely
+ * keeps one that it drops. */
+static void test_sees(void)
+{
+    int axes[3][3];
+    int d[3];
+    int p[3];
+    int far;
+    int exact;
+    int quick;
+    int radius;
+    int lost = 0;
+    int extra = 0;
+    int kept = 0;
+    int i;
+    int k;
+
+    for (i = 0; i < 40000; i++) {
+        if (i % 100 == 0)
+            rotate_axes(axes, (rnd(2048) + 2048) & ANGLE_MASK, rnd(680));
+        d[0] = rnd(FIX(88));
+        d[1] = rnd(FIX(20));
+        d[2] = rnd(FIX(88));
+        radius = FIX(9) + rnd(FIX(8));
+        far = i & 1 ? FIX(56) : 0;
+        for (k = 0; k < 3; k++)
+            p[k] = fix_mul(d[0], axes[k][0]) + fix_mul(d[1], axes[k][1])
+                   + fix_mul(d[2], axes[k][2]);
+        exact = view_ball(p[0], p[1], p[2], radius)
+                && (!far || p[2] - radius < far);
+        quick = view_sees(axes, d, radius, far);
+        lost += exact && !quick;
+        extra += quick && !exact;
+        kept += quick;
+    }
+    CHECK_EQ(lost, 0);
+    CHECK_EQ(extra < 40, 1);
+    CHECK_EQ(kept > 5000 && kept < 20000, 1);
+}
+
 int main(void)
 {
+    test_sees();
     test_project();
     test_ball();
     test_outside();

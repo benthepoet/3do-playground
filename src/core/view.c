@@ -19,6 +19,29 @@ int view_ball(int x, int y, int z, int radius)
     return y * (VIEW_DIST / 8) - z * (SCREEN_H / 16) <= radius * 30;
 }
 
+int view_sees(int axes[3][3], const int d[3], int radius, int far)
+{
+    /* 24.8 times 14 bits of fraction. Each place is off by less than 4 / 256
+     * then, so the ball grows by that. */
+    int dx = d[0] >> 8;
+    int dy = d[1] >> 8;
+    int dz = d[2] >> 8;
+    int x;
+    int y;
+    int z;
+
+    radius += 4 << 8;
+    z = (dx * (axes[2][0] >> 2) + dy * (axes[2][1] >> 2)
+         + dz * (axes[2][2] >> 2)) >> 14 << 8;
+    if (z + radius < VIEW_NEAR || (far && z - radius >= far))
+        return 0;
+    x = (dx * (axes[0][0] >> 2) + dy * (axes[0][1] >> 2)
+         + dz * (axes[0][2] >> 2)) >> 14 << 8;
+    y = (dx * (axes[1][0] >> 2) + dy * (axes[1][1] >> 2)
+         + dz * (axes[1][2] >> 2)) >> 14 << 8;
+    return view_ball(x, y, z, radius);
+}
+
 int view_outside(int x, int y, int z)
 {
     /* The edges are at x = 160 / 200 z and y = 120 / 200 z. The sums are

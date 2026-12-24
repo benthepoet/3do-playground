@@ -25,6 +25,12 @@ typedef struct ViewPoint {
 /* False only if a ball around x, y, z is wholly out of sight. */
 int view_ball(int x, int y, int z, int radius);
 
+/* The same for a ball at d from the eye along the world's axes, which must be
+ * under 128 units long, with a quicker sum that lets a little more through.
+ * Also false if the whole ball is far or more deep, unless far is 0. axes
+ * comes from rotate_axes. */
+int view_sees(int axes[3][3], const int d[3], int radius, int far);
+
 /* The edges of the screen that a point is beyond, as OUT_ bits. When all of a
  * face's points share a bit, no part of it can show. */
 #define OUT_LEFT   1
