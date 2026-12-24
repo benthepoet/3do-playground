@@ -1,6 +1,6 @@
-# Down at the sea, where the nearest cells are split to look straight. The
-# height and the turn are exact. The waves stand still in every shot: how far
-# they and the ripples have come depends on the frame rate.
+# Down at the sea, where the nearest cells are split to look straight: few of the
+# stops that are exact show one. The waves stand still in the shot: how far they
+# and the ripples have come depends on the frame rate.
 press 600:5:down
 press 620:5:down
 press 640:5:down
@@ -10,15 +10,39 @@ press 720:5:a
 press 820:5:x
 press 840:5:p
 press 870:150:b
-press 1040:60:c
+press 1040:345:c
 press 1050:5:p
-shot 1130 split
+press 1075:5:p
+press 1100:5:p
+press 1125:5:p
 press 1150:5:p
+press 1175:5:p
+press 1200:5:p
+press 1225:5:p
+press 1250:5:p
+press 1275:5:p
+press 1300:5:p
+press 1325:5:p
+press 1350:5:p
+shot 1435 split
+press 1455:5:p
 
 expect game: menu
 expect game: open Textured island
 expect game: waves 0
 expect game: camera 0 9 -42
 expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048
+expect game: yaw 2304
+expect game: yaw 2560
+expect game: yaw 2816
+expect game: yaw 3072
+expect game: yaw 3328
 expect game: waves 1
 expect game: camera 0 3 -42
