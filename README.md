@@ -70,6 +70,19 @@ New `.c` files in `src/` or one directory below it are picked up by themselves.
 
 You can fly through a crate. What is closest to the eye then turns blocky, and a frame can take twice as long. Now and then a piece of a wall close by turns blocky too.
 
+**3D collision.** A yard of solid boxes to walk in, seen through your own eyes. You slide along what you bump into, walk up low steps, jump, and fall. The boxes that you push against or stand on light up. There are two ways up to the bridge: the steps, or two jumps.
+
+| Button | What it does |
+| --- | --- |
+| Up, down | Walk forward and back |
+| Left, right | Turn |
+| L, R | Step sideways |
+| A | Jump |
+| C with up or down | Look up and down |
+| P | Go back to the start |
+| C with P | Turn a sixteenth of a circle |
+| X | Show or hide the time a frame takes, as above |
+
 `src/platform/render3d.c` does the drawing, for other 3D experiments to use too.
 
 ## Adding an experiment

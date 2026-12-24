@@ -23,4 +23,7 @@ void camera_init(Camera *c, int reach, int low);
  * step sideways, A rises, B sinks. With C, up and down look instead. */
 void camera_step(Camera *c, unsigned int held, int ticks);
 
+/* Only the turning and looking, for anything else that has a view. */
+void camera_look(int *yaw, int *pitch, unsigned int held, int ticks);
+
 #endif

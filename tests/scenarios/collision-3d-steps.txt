@@ -1,0 +1,43 @@
+# Up the steps without a jump, as far as the parapet. Turn right by exact
+# steps, and cross the bridge to the yellow block, which stops you. Both stops
+# are exact, so the pictures don't depend on the frame rate.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 700:5:a
+press 800:5:x
+press 850:85:l
+press 1000:250:up
+press 1300:250:c
+press 1310:5:p
+press 1335:5:p
+press 1360:5:p
+press 1385:5:p
+press 1580:200:up
+shot 1770 goal
+# Turn round, and look back over the yard from up there.
+press 1800:250:c
+press 1810:5:p
+press 1835:5:p
+press 1860:5:p
+press 1885:5:p
+press 1910:5:p
+press 1935:5:p
+press 1960:5:p
+shot 2000 back
+press 2100:5:p
+
+expect game: menu
+expect game: open 3D collision
+expect game: yaw 256
+expect game: yaw 512
+expect game: yaw 768
+expect game: yaw 1024
+expect game: yaw 1280
+expect game: yaw 1536
+expect game: yaw 1792
+expect game: yaw 2048
+expect game: yaw 2304
+expect game: yaw 2560
+expect game: yaw 2816
+expect game: left 10 6 4
