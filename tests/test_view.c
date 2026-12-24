@@ -204,6 +204,11 @@ static void test_sees(void)
         for (k = 0; k < 3; k++)
             p[k] = fix_mul(d[0], axes[k][0]) + fix_mul(d[1], axes[k][1])
                    + fix_mul(d[2], axes[k][2]);
+        /* Some just reach the near plane, and some just come under far. */
+        if (i % 4 == 2 && p[2] < VIEW_NEAR)
+            radius = VIEW_NEAR - p[2];
+        else if (i % 4 == 3 && p[2] >= far)
+            radius = p[2] - far + 1;
         exact = view_ball(p[0], p[1], p[2], radius)
                 && (!far || p[2] - radius < far);
         quick = view_sees(axes, d, radius, far);
@@ -212,7 +217,7 @@ static void test_sees(void)
         kept += quick;
     }
     CHECK_EQ(lost, 0);
-    CHECK_EQ(extra < 40, 1);
+    CHECK_EQ(extra < 100, 1);
     CHECK_EQ(kept > 5000 && kept < 20000, 1);
 }
 
