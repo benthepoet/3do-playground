@@ -536,7 +536,9 @@ static void check_merged(int cell, int row, int col)
             highest = at(row + (i & 2), col + (i & 1) * 2);
     }
     CHECK_EQ(coarse.tree[cell], 0);
-    if (land >= 3 || trees > 0 || highest > FIX_ONE) {
+    if (trees > 0) /* they need ground */
+        CHECK_EQ(coarse.kind[cell], ISLAND_LAND);
+    if (land >= 3 || highest > FIX_ONE) {
         CHECK_EQ(coarse.kind[cell], ISLAND_LAND);
         CHECK_EQ(coarse.ground[cell], commonest(grounds, land));
         CHECK_EQ(coarse.shade[cell], (shades * 2 + land) / (land * 2));
@@ -614,7 +616,7 @@ static void test_coarse_from(void)
             CHECK_EQ(from >= (shore ? 40 : 28), 1);
             gap = (island_rough(&island, row, col, 4) >> 8) * VIEW_DIST / from;
             CHECK_EQ(gap <= (8 << 8) + 80, 1);
-            if (from == 28 || from == 40)
+            if (from == (shore ? 40 : 28))
                 kinds[shore]++;
             else /* no farther than it must be */
                 CHECK_NEAR(gap, 8 << 8, 80);

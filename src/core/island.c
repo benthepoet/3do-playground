@@ -224,7 +224,6 @@ static void merge_cells(Island *to, int cell, const Island *from, int row,
     int ground = 0;
     int land = 0;
     int shade = 0;
-    int trees = 0;
     int open = 0;
     int part;
     int i;
@@ -236,7 +235,6 @@ static void merge_cells(Island *to, int cell, const Island *from, int row,
         if (from->kind[part] == ISLAND_LAND) {
             land++;
             shade += from->shade[part];
-            trees += from->tree[part];
             counts[from->ground[part]]++;
         } else if (from->kind[part] == ISLAND_DEEP
                    || ((from->ground[part] - ISLAND_WATER) & corner[i])) {
@@ -244,7 +242,7 @@ static void merge_cells(Island *to, int cell, const Island *from, int row,
         }
     }
     to->tree[cell] = 0;
-    if (land >= 3 || trees > 0 || highest > FIX(1)) {
+    if (land >= 3 || highest > FIX(1)) {
         counts[ISLAND_ROCK] *= 2; /* or most summits would turn green */
         for (i = 1; i < ISLAND_WATER; i++)
             if (counts[i] >= counts[ground])

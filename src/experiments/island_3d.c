@@ -682,6 +682,26 @@ static void draw_coarse_block(int block_row, int block_col)
         }
 }
 
+#ifdef DEBUG
+/* Log it if a block's points aren't what they would be if it were made now. A
+ * scenario fails on a line that it doesn't expect. */
+static void check_block(const Block *b, int edges)
+{
+    static Block fresh;
+    int i;
+
+    make_block(&fresh, b->row, b->col);
+    if (edges)
+        island_bend(&island, b->row * BLOCK, b->col * BLOCK, BLOCK, edges,
+                    fresh.points);
+    for (i = 0; i < BLOCK_POINTS; i++)
+        if (b->points[i][1] != fresh.points[i][1]) {
+            kprintf(LOG "block %d %d is wrong at %d\n", b->row, b->col, i);
+            return;
+        }
+}
+#endif
+
 static void draw_block(int block_row, int block_col, int edges)
 {
     int rows[BLOCK];
@@ -699,6 +719,9 @@ static void draw_block(int block_row, int block_col, int edges)
                     edges, b->points);
         b->bent = edges;
     }
+#ifdef DEBUG
+    check_block(b, edges);
+#endif
     if (!render_points((const int (*)[3])b->points, b->count, origin, NULL))
         return;
     strips_order(rows, BLOCK, b->points[0][2], FIX(ISLAND_CELL),
