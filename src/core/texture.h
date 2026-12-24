@@ -41,6 +41,9 @@ void texture_woods(Texture *t); /* darker grass */
 void texture_sand(Texture *t);
 void texture_rock(Texture *t);
 
+/* A fir tree, see-through around it, that fills the picture. */
+void texture_tree(Texture *t);
+
 /* Shallow water. Its colour numbers are heights that go round, so moving the
  * bright ones in the palette moves the ripples. Call texture_ripple for each
  * frame: the pixels stay as they are. phase is an angle, ANGLE_FULL to a

@@ -58,6 +58,8 @@ static int nearest(const Texture *t, int r, int g, int b)
     int i;
 
     for (i = 0; i < 16; i++) {
+        if (t->colours[i] == 0)
+            continue;
         d = square((t->colours[i] >> 10 & 31) - r)
             + square((t->colours[i] >> 5 & 31) - g)
             + square((t->colours[i] & 31) - b);
@@ -97,7 +99,8 @@ static void start(Texture *t)
         t->words[i] = 0;
 }
 
-/* The smaller sizes and the moved copy, from the full size. */
+/* The smaller sizes and the moved copy, from the full size. A pixel is
+ * see-through if more than half of what it covers is. */
 static void finish(Texture *t)
 {
     int level;
@@ -109,21 +112,30 @@ static void finish(Texture *t)
     int r;
     int g;
     int b;
+    int seen;
 
     for (level = 1; level < TEXTURE_LEVELS; level++) {
         size = TEXTURE_SIZE >> level;
         for (y = 0; y < size; y++)
             for (x = 0; x < size; x++) {
-                r = g = b = 2; /* to round */
+                r = g = b = 0;
+                seen = 0;
                 for (i = 0; i < 4; i++) {
                     c = t->colours[texture_pixel(t, level - 1,
                                                  x * 2 + (i & 1),
                                                  y * 2 + (i >> 1))];
+                    seen += c != 0;
                     r += c >> 10 & 31;
                     g += c >> 5 & 31;
                     b += c & 31;
                 }
-                put(t, level, x, y, nearest(t, r >> 2, g >> 2, b >> 2));
+                if (seen < 2)
+                    put(t, level, x, y, 0);
+                else
+                    put(t, level, x, y,
+                        nearest(t, (r + seen / 2) / seen,
+                                (g + seen / 2) / seen,
+                                (b + seen / 2) / seen));
             }
     }
     for (y = 0; y < TEXTURE_SIZE; y++)
@@ -323,6 +335,45 @@ void texture_rock(Texture *t)
                 c -= 4;
             put(t, 0, x, y, limit(c));
         }
+    finish(t);
+}
+
+/* Three skirts of branches, one over the next, on a short trunk. */
+void texture_tree(Texture *t)
+{
+    static const int first[4] = { 0, 9, 18, 28 }; /* row of each, and the end */
+    int skirt = 0;
+    int x;
+    int y;
+    int c;
+    int side; /* from the middle, in half pixels */
+    int wide;
+    int down;
+
+    start(t);
+    ramp(t, RGB15(1, 6, 3), RGB15(8, 22, 7));
+    t->colours[0] = 0;
+    t->colours[15] = RGB15(9, 6, 3); /* the trunk */
+    for (y = 0; y < TEXTURE_SIZE; y++) {
+        if (skirt < 3 && y == first[skirt + 1])
+            skirt++;
+        down = y - first[skirt];
+        for (x = 0; x < TEXTURE_SIZE; x++) {
+            side = x * 2 - (TEXTURE_SIZE - 1);
+            wide = skirt == 3 ? 3 : 2 + skirt * 7 + down * 2 - (y & 1) * 2;
+            if (side > wide || side < -wide)
+                continue; /* see-through */
+            if (skirt == 3)
+                c = 15;
+            else
+                /* Dark under the skirt above, and light on the left. */
+                c = limit(3 + down * 2 / 3 + speckle(x, y)
+                          + (side < 0 ? 3 : 0) - (down == 0 ? 2 : 0));
+            if (c == 0 || (c == 15 && skirt < 3))
+                c = c == 0 ? 1 : 14;
+            put(t, 0, x, y, c);
+        }
+    }
     finish(t);
 }
 

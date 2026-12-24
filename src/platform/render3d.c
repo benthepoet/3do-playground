@@ -905,6 +905,73 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
     add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 }
 
+/* A corner of a card. Without roll, the way to the side is the same in the
+ * world and on the screen. */
+static void card_corner(Corner *c, int point, int aside)
+{
+    get_corner(&c->p, point);
+    c->p.x += aside;
+    c->p.tag = -1;
+    c->outside = view_outside(c->p.x, c->p.y, c->p.z);
+    c->good = UNKNOWN;
+}
+
+void render_card(int top, int foot, int half, const Texture *texture,
+                 int shade)
+{
+    Corner c[4];
+    CCB *cel;
+    int x[4];
+    int y[4];
+    int wide;
+    int high;
+    int level = 0;
+
+    if (!all_good && !(good[top] && good[foot])) {
+        need_turned();
+        card_corner(&c[0], top, -half);
+        card_corner(&c[1], top, half);
+        card_corner(&c[2], foot, half);
+        card_corner(&c[3], foot, -half);
+        face_texture = texture;
+        face_shade = shade;
+        face_bends = 0;
+        add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE,
+                  TEXTURE_SIZE);
+        return;
+    }
+    if (outside[top] & outside[foot] & (OUT_TOP | OUT_BOTTOM))
+        return;
+    wide = half * VIEW_DIST / (int)projected[top][2];
+    x[0] = screen_x[top] - wide;
+    x[1] = screen_x[top] + wide;
+    wide = half * VIEW_DIST / (int)projected[foot][2];
+    x[2] = screen_x[foot] + wide;
+    x[3] = screen_x[foot] - wide;
+    if ((x[1] < 0 && x[2] < 0) || (x[0] >= SCREEN_W && x[3] >= SCREEN_W))
+        return;
+    y[0] = y[1] = screen_y[top];
+    y[2] = y[3] = screen_y[foot];
+    if (view_area2(x, y) <= 0) /* straight below the eye */
+        return;
+    wide = x[2] - x[3];
+    if (x[1] - x[0] > wide)
+        wide = x[1] - x[0];
+    high = y[2] - y[0];
+    while (level < TEXTURE_LEVELS - 1
+           && wide <= (TEXTURE_SIZE >> level) * 3 / 4
+           && high <= (TEXTURE_SIZE >> level) * 3 / 4)
+        level++;
+    cel = place_cel(x, y, TEXTURE_BITS - level, TEXTURE_BITS - level);
+    if (cel == NULL)
+        return;
+    cel->ccb_SourcePtr = (CelData *)&texture->words[texture_start(level)];
+    cel->ccb_PRE0 = whole_pre0[level];
+    cel->ccb_PRE1 = whole_pre1[level];
+    cel->ccb_PIXC = shade_pixc[shade];
+    use_palette(cel, texture);
+}
+
 /* On the screen, a cell about this thin is drawn plain. It is on the crest of
  * a hill, where part of a cell that bends may be turned away. The picture would
  * leave that part out, and what is behind the hill would show between it and

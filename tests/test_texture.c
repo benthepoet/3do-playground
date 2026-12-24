@@ -68,6 +68,44 @@ static void check_ground(void (*make)(Texture *))
     }
 }
 
+/* A card has only its see-through part to give the tree its shape. */
+static void test_tree(void)
+{
+    static Texture t;
+    int level;
+    int size;
+    int x;
+    int y;
+    int seen;
+    int above;
+
+    texture_tree(&t);
+    CHECK_EQ(t.colours[0], 0);
+    for (x = 1; x < 16; x++)
+        CHECK_EQ(t.colours[x] != 0, 1);
+    for (level = 0; level < TEXTURE_LEVELS; level++) {
+        size = TEXTURE_SIZE >> level;
+        /* Clear at both sides of the top and of the trunk, and there from the
+         * top to the ground, or it would float. */
+        CHECK_EQ(texture_pixel(&t, level, 0, 0), 0);
+        CHECK_EQ(texture_pixel(&t, level, size - 1, 0), 0);
+        CHECK_EQ(texture_pixel(&t, level, 0, size - 1), 0);
+        CHECK_EQ(texture_pixel(&t, level, size - 1, size - 1), 0);
+        for (y = 0; y < size; y++)
+            CHECK_EQ(texture_pixel(&t, level, size / 2, y) != 0, 1);
+        /* Wider at the bottom half than at the top. */
+        above = seen = 0;
+        for (y = 0; y < size; y++)
+            for (x = 0; x < size; x++)
+                if (texture_pixel(&t, level, x, y) != 0) {
+                    seen++;
+                    above += y < size / 2;
+                }
+        CHECK_EQ(above * 2 < seen, 1);
+        CHECK_EQ(seen * 3 > size * size, 1);
+    }
+}
+
 static Texture waters[TEXTURE_WATERS];
 
 static int clear_at(int open, int x, int y)
@@ -197,6 +235,7 @@ int main(void)
     check_ground(texture_woods);
     check_ground(texture_sand);
     check_ground(texture_rock);
+    test_tree();
     test_water();
     test_ripple();
     test_average();

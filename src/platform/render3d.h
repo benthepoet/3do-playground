@@ -68,6 +68,12 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
 void render_grid_picture(int first, int side, const Texture *texture,
                          int shade, unsigned int rgb15);
 
+/* Add a picture that stands upright and always turns towards the eye. top and
+ * foot are points of the last render_points, one above the other, in the
+ * middle of its edges. half is half its width, 16.16. The eye must not roll. */
+void render_card(int top, int foot, int half, const Texture *texture,
+                 int shade);
+
 /* 0: split only the faces that can't be drawn otherwise, so that the bent
  * pictures show. render_begin sets it back to 1. */
 void render_split(int for_perspective);
