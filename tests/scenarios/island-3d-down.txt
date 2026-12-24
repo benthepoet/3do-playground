@@ -30,6 +30,7 @@ press 1630:5:p
 press 1655:5:p
 press 1710:240:c,down
 shot 1980 down
+press 2000:5:p
 
 expect game: menu
 expect game: open 3D island
@@ -51,3 +52,5 @@ expect game: yaw 3328
 expect game: yaw 3584
 expect game: yaw 3840
 expect game: yaw 0
+expect game: waves 1
+expect game: camera 42 20 -42
