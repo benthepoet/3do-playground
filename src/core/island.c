@@ -6,11 +6,11 @@
 #include "core/shade.h"
 #include "core/view.h"
 
-#define SAND  RGB15(28, 25, 15)
-#define GRASS RGB15(11, 24, 7)
-#define WOODS RGB15(9, 21, 7)
-#define ROCK  RGB15(18, 17, 15)
-#define REEF  RGB15(9, 23, 25)
+/* By ISLAND_SAND and so on, up to ISLAND_WATER. */
+static const unsigned int colours[ISLAND_WATER + 1] = {
+    RGB15(28, 25, 15), RGB15(11, 24, 7), RGB15(9, 21, 7), RGB15(18, 17, 15),
+    RGB15(9, 23, 25)
+};
 
 /* 0 to 255, the same every time, with no pattern that shows. */
 static int scatter(int a, int b)
@@ -92,7 +92,7 @@ static void make_cell(Island *island, int row, int col, const int to_light[3])
     int chance = scatter(row, col);
     int steep;
     int light = cell_light(a, b, c, d, to_light, &steep);
-    unsigned int colour;
+    int ground;
 
     island->tree[row][col] = 0;
     if (middle == 0) {
@@ -101,11 +101,11 @@ static void make_cell(Island *island, int row, int col, const int to_light[3])
     }
     island->kind[row][col] = ISLAND_LAND;
     if (middle < FIX(1) + FIX_ONE / 4) {
-        colour = SAND;
+        ground = ISLAND_SAND;
     } else if (steep > FIX_ONE * 3 / 2 || middle > FIX(12)) {
-        colour = ROCK;
+        ground = ISLAND_ROCK;
     } else {
-        colour = chance & 1 ? GRASS : WOODS;
+        ground = chance & 1 ? ISLAND_GRASS : ISLAND_WOODS;
         if (middle > FIX(2) && middle < FIX(9) && steep < FIX_ONE * 3 / 4
             && chance < 110)
             island->tree[row][col] = 1;
@@ -113,7 +113,35 @@ static void make_cell(Island *island, int row, int col, const int to_light[3])
     /* A little lighter or darker, so that the grid's cells show. */
     light -= (chance >> 1 & 7) << 10;
     light += (FIX_ONE - light) >> 2; /* the sea and sky light up the shade */
-    island->colour[row][col] = (unsigned short)shade_colour(colour, light);
+    island->ground[row][col] = (unsigned char)ground;
+    island->shade[row][col] = (unsigned char)shade_eighths(light);
+    island->colour[row][col] = (unsigned short)shade_colour(colours[ground],
+                                                            light);
+}
+
+/* 1 if any of the four cells around a grid point is land. Not for points on
+ * the grid's edge. */
+static int touches_land(const Island *island, int row, int col)
+{
+    return island->kind[row - 1][col - 1] == ISLAND_LAND
+           || island->kind[row - 1][col] == ISLAND_LAND
+           || island->kind[row][col - 1] == ISLAND_LAND
+           || island->kind[row][col] == ISLAND_LAND;
+}
+
+static int open_corners(const Island *island, int row, int col)
+{
+    int open = 0;
+
+    if (!touches_land(island, row + 1, col))
+        open += ISLAND_OPEN_TOP_LEFT;
+    if (!touches_land(island, row + 1, col + 1))
+        open += ISLAND_OPEN_TOP_RIGHT;
+    if (!touches_land(island, row, col + 1))
+        open += ISLAND_OPEN_BOTTOM_RIGHT;
+    if (!touches_land(island, row, col))
+        open += ISLAND_OPEN_BOTTOM_LEFT;
+    return open;
 }
 
 /* Sea next to land, corners included. */
@@ -132,7 +160,10 @@ static void make_shallows(Island *island)
                 for (j = -1; j <= 1; j++)
                     if (island->kind[row + i][col + j] == ISLAND_LAND)
                         island->kind[row][col] = ISLAND_SHALLOW;
-            island->colour[row][col] = REEF;
+            island->ground[row][col] = (unsigned char)(
+                ISLAND_WATER + open_corners(island, row, col));
+            island->shade[row][col] = 8;
+            island->colour[row][col] = (unsigned short)colours[ISLAND_WATER];
         }
 }
 

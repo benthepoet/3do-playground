@@ -1,0 +1,32 @@
+# The textured island from the sea, with the waves and ripples stopped. The first
+# two shots show both screen buffers. The readout is hidden, because its time
+# changes.
+press 600:5:down
+press 620:5:down
+press 640:5:down
+press 660:5:down
+press 680:5:down
+press 720:5:a
+press 820:5:x
+press 840:5:p
+shot 920 start
+shot 921 start-next
+shot 922 start-third
+# From as high as the camera goes.
+press 940:120:a
+shot 1100 high
+# Back in the menu, no memory is missing.
+press 1220:30:l,r
+press 1230:5:x
+press 1350:5:a
+press 1450:5:p
+
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42
+expect game: closed Textured island, lost 0 bytes
+expect game: menu
+expect game: open Textured island
+expect game: waves 0
+expect game: camera 0 9 -42

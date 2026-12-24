@@ -29,5 +29,6 @@ extern const Experiment flat_3d;
 extern const Experiment textured_3d;
 extern const Experiment collision_3d;
 extern const Experiment island_3d;
+extern const Experiment textured_island; /* in island_3d.c too */
 
 #endif

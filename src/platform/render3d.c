@@ -27,6 +27,11 @@
 #define SMALLEST_CUT 4
 #define CUT_LEVEL    2 /* the size with one pixel for SMALLEST_CUT */
 
+/* Pixels that a cell with a picture reaches over its neighbours: more to the
+ * right and down, where the engine leaves off a little early. */
+#define GRID_MORE 2
+#define GRID_LESS 1
+
 static CCB *cels;
 static u32 *cel_pixels; /* PIXEL_WORDS for each cel */
 static int cel_max;
@@ -41,10 +46,16 @@ static u32 flat_pre1;
 static u32 picture_flags;
 static u32 picture_pre0;
 static u32 picture_pre1;
+/* For a whole picture, by its size and by its shade. */
+static u32 whole_pre0[TEXTURE_LEVELS];
+static u32 whole_pre1[TEXTURE_LEVELS];
+static u32 shade_pixc[9];
 static const Texture *palette; /* the one that the list last loads */
 static int split_steep;
+
 static const Texture *face_texture; /* the face being added */
 static int face_shade;
+static int face_bends; /* its corners needn't lie in one plane */
 
 static int eye_pos[3];
 static int eye_axes[3][3];
@@ -78,6 +89,27 @@ static s32 pixels_size(void)
 static int dot(const int a[3], const int b[3])
 {
     return fix_mul(a[0], b[0]) + fix_mul(a[1], b[1]) + fix_mul(a[2], b[2]);
+}
+
+static u32 size_pre0(int high)
+{
+    return picture_pre0 | ((u32)high - PRE0_VCNT_PREFETCH) << PRE0_VCNT_SHIFT;
+}
+
+/* stride is the words in a row. */
+static u32 size_pre1(int wide, int stride)
+{
+    return picture_pre1
+           | ((u32)stride - PRE1_WOFFSET_PREFETCH) << PRE1_WOFFSET8_SHIFT
+           | ((u32)wide - PRE1_TLHPCNT_PREFETCH);
+}
+
+/* The picture times shade / 8, the same for both of a pixel's modes. */
+static u32 pixc_of(int shade)
+{
+    u32 half = ((u32)shade - 1) << 10 | 0x300;
+
+    return half << 16 | half;
 }
 
 Err render_open(int max_cels)
@@ -126,6 +158,12 @@ Err render_open(int max_cels)
                    & ~(PRE1_WOFFSET8_MASK | PRE1_WOFFSET10_MASK
                        | PRE1_TLHPCNT_MASK);
     DeleteCel(picture);
+    for (i = 0; i < TEXTURE_LEVELS; i++) {
+        whole_pre0[i] = size_pre0(TEXTURE_SIZE >> i);
+        whole_pre1[i] = size_pre1(TEXTURE_SIZE >> i, texture_stride(i));
+    }
+    for (i = 1; i <= 8; i++)
+        shade_pixc[i] = pixc_of(i);
     return 0;
 }
 
@@ -157,6 +195,7 @@ void render_begin(const int eye[3], int axes[3][3])
     cel_dropped = 0;
     palette = NULL;
     split_steep = 1;
+
 }
 
 void render_split(int for_perspective)
@@ -594,13 +633,64 @@ static int log2_side(int side) /* a power of 2 */
     return n;
 }
 
+/* The engine keeps the last palette that it loaded. */
+static void use_palette(CCB *cel, const Texture *t)
+{
+    cel->ccb_Flags = picture_flags;
+    if (t == palette)
+        return;
+    cel->ccb_Flags |= CCB_LDPLUT;
+    cel->ccb_PLUTPtr = (void *)t->colours;
+    palette = t;
+}
+
+static __inline int size_of(int distance)
+{
+    return distance < 0 ? -distance : distance;
+}
+
+/* One direction of two opposite corners' move. */
+static __inline void grid_reach(int way, int other, int *corner, int *opposite)
+{
+    *corner = 0;
+    *opposite = 0;
+    if (size_of(way) * 2 < size_of(other))
+        return;
+    if (way > 0) {
+        *corner = GRID_MORE;
+        *opposite = -GRID_LESS;
+    } else if (way < 0) {
+        *corner = -GRID_LESS;
+        *opposite = GRID_MORE;
+    }
+}
+
+/* What view_widen does, for a piece of a cell. */
+static int grid_widen(int *x, int *y)
+{
+    int over_x[4];
+    int over_y[4];
+    int i;
+
+    if (view_area2(x, y) <= 0)
+        return 0;
+    grid_reach(y[2] - y[0], x[2] - x[0], &over_x[1], &over_x[3]);
+    grid_reach(x[0] - x[2], y[2] - y[0], &over_y[1], &over_y[3]);
+    grid_reach(y[3] - y[1], x[3] - x[1], &over_x[2], &over_x[0]);
+    grid_reach(x[1] - x[3], y[3] - y[1], &over_y[2], &over_y[0]);
+    for (i = 0; i < 4; i++) {
+        x[i] += over_x[i];
+        y[i] += over_y[i];
+    }
+    return 1;
+}
+
 /* A piece of the picture that starts at column u and row v of its largest
  * size, and is w by h pixels there. */
 static void add_picture(int *x, int *y, int u, int v, int w, int h)
 {
     const Texture *t = face_texture;
     CCB *cel;
-    u32 half;
     int level = 0;
     int stride;
     int wide;
@@ -617,7 +707,7 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
         u >>= 1;
         v >>= 1;
     }
-    if (!view_widen(x, y))
+    if (!(face_bends ? grid_widen(x, y) : view_widen(x, y)))
         return;
     cel = place_cel(x, y, log2_side(w), log2_side(h));
     if (cel == NULL)
@@ -627,21 +717,10 @@ static void add_picture(int *x, int *y, int u, int v, int w, int h)
     stride = texture_stride(level);
     cel->ccb_SourcePtr = (CelData *)&t->words[texture_start(level)
                                               + v * stride + (u >> 3)];
-    cel->ccb_PRE0 = picture_pre0
-                    | ((u32)h - PRE0_VCNT_PREFETCH) << PRE0_VCNT_SHIFT;
-    cel->ccb_PRE1 = picture_pre1
-                    | ((u32)stride - PRE1_WOFFSET_PREFETCH)
-                          << PRE1_WOFFSET8_SHIFT
-                    | ((u32)w - PRE1_TLHPCNT_PREFETCH);
-    /* The picture times shade / 8, the same for both of a pixel's modes. */
-    half = ((u32)face_shade - 1) << 10 | 0x300;
-    cel->ccb_PIXC = half << 16 | half;
-    cel->ccb_Flags = picture_flags;
-    if (t != palette) { /* the engine keeps the last one that it loaded */
-        cel->ccb_Flags |= CCB_LDPLUT;
-        cel->ccb_PLUTPtr = (void *)t->colours;
-        palette = t;
-    }
+    cel->ccb_PRE0 = size_pre0(h);
+    cel->ccb_PRE1 = size_pre1(w, stride);
+    cel->ccb_PIXC = pixc_of(face_shade);
+    use_palette(cel, t);
 }
 
 #define UNKNOWN (-1)
@@ -762,18 +841,19 @@ static void add_piece(Corner *a, Corner *b, Corner *c, Corner *d,
         add_picture(x, y, u, v, w, h);
         return;
     }
+    i = face_texture->colours[texture_pixel(face_texture, CUT_LEVEL,
+                                            u >> CUT_LEVEL, v >> CUT_LEVEL)];
+    if (i == 0) /* see-through */
+        return;
     memcpy(&in[0], &a->p, sizeof(ViewPoint));
     memcpy(&in[1], &b->p, sizeof(ViewPoint));
     memcpy(&in[2], &c->p, sizeof(ViewPoint));
     memcpy(&in[3], &d->p, sizeof(ViewPoint));
     cel_unpainted = cel_count;
     add_cut_face(in);
-    if (cel_count > cel_unpainted) {
-        i = texture_pixel(face_texture, CUT_LEVEL, u >> CUT_LEVEL,
-                          v >> CUT_LEVEL);
-        render_paint(shade_colour(face_texture->colours[i],
+    if (cel_count > cel_unpainted)
+        render_paint(shade_colour((unsigned int)i,
                                   face_shade * (FIX_ONE / 8)));
-    }
 }
 
 void render_textured(const unsigned char corners[4], const Texture *texture,
@@ -790,6 +870,7 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
         return;
     face_texture = texture;
     face_shade = shade;
+    face_bends = 0;
     if (all_good
         || (good[corners[0]] && good[corners[1]] && good[corners[2]]
             && good[corners[3]])) {
@@ -822,6 +903,160 @@ void render_textured(const unsigned char corners[4], const Texture *texture,
     if (view_faces_away(&c[0].p, &c[1].p, &c[3].p))
         return;
     add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+}
+
+/* On the screen, a cell about this thin is drawn plain. It is on the crest of
+ * a hill, where part of a cell that bends may be turned away. The picture would
+ * leave that part out, and what is behind the hill would show between it and
+ * the next cell. */
+#define THIN_PIXELS 4
+
+/* A cell that reaches past the eye, or is near enough to bend. */
+static void add_grid_pieces(int first, int side, unsigned int rgb15)
+{
+    Corner c[4];
+    int away = 0;
+    int i;
+    int v;
+
+    need_turned();
+    for (i = 0; i < 4; i++) {
+        v = first + (i < 2 ? side : 0) + (i == 1 || i == 2 ? 1 : 0);
+        get_corner(&c[i].p, v);
+        c[i].x = screen_x[v];
+        c[i].y = screen_y[v];
+        c[i].good = all_good || good[v];
+        c[i].outside = outside[v];
+    }
+    /* By each corner in turn, as a cell bends. If they don't agree, it is a
+     * sliver on a crest: see THIN_PIXELS. */
+    for (i = 0; i < 4; i++)
+        away += view_faces_away(&c[i].p, &c[(i + 1) & 3].p, &c[(i + 3) & 3].p);
+    if (away == 4)
+        return;
+    if (away > 0) {
+        render_grid_cell(first, side, rgb15);
+        return;
+    }
+    add_piece(&c[0], &c[1], &c[2], &c[3], 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+}
+
+/* Most cells take the path to the end, in one place for the same reason as
+ * render_grid_cell. */
+void render_grid_picture(int first, int side, const Texture *texture,
+                         int shade, unsigned int rgb15)
+{
+    const unsigned char *o = &outside[first];
+    const unsigned char *g = &good[first];
+    const int *sx = &screen_x[first];
+    const int *sy = &screen_y[first];
+    const s32 (*p)[3];
+    CCB *cel;
+    s32 x;
+    s32 y;
+    s32 across_x;
+    s32 across_y;
+    int x0;
+    int y0;
+    int x1;
+    int y1;
+    int x2;
+    int y2;
+    int x3;
+    int y3;
+    int down_x; /* from corner 0 to 2, and from 1 to 3 */
+    int down_y;
+    int up_x;
+    int up_y;
+    int wide;
+    int high;
+    int level;
+    int bits;
+    int over_x[4];
+    int over_y[4];
+
+    if (o[0] & o[1] & o[side] & o[side + 1])
+        return;
+    face_texture = texture;
+    face_shade = shade;
+    face_bends = 1;
+    if (!all_good && !(g[0] && g[1] && g[side] && g[side + 1])) {
+        add_grid_pieces(first, side, rgb15);
+        return;
+    }
+    x3 = sx[0];
+    x2 = sx[1];
+    x0 = sx[side];
+    x1 = sx[side + 1];
+    y3 = sy[0];
+    y2 = sy[1];
+    y0 = sy[side];
+    y1 = sy[side + 1];
+    down_x = x2 - x0;
+    down_y = y2 - y0;
+    up_x = x3 - x1;
+    up_y = y3 - y1;
+    /* About the size on the screen, from the diagonals. */
+    wide = size_of(down_x);
+    high = size_of(down_y);
+    if (size_of(up_x) > wide)
+        wide = size_of(up_x);
+    if (size_of(up_y) > high)
+        high = size_of(up_y);
+    if (down_x * up_y - up_x * down_y
+        <= THIN_PIXELS * (wide > high ? wide : high)) {
+        render_grid_cell(first, side, rgb15);
+        return;
+    }
+    if (split_steep && (wide > STEEP_PIXELS || high > STEEP_PIXELS)) {
+        p = (const s32 (*)[3])&projected[first];
+        if (steep_way((int)p[side][2], (int)p[side + 1][2], (int)p[1][2],
+                      (int)p[0][2])) {
+            add_grid_pieces(first, side, rgb15);
+            return;
+        }
+    }
+    if (cel_count == cel_max) {
+        cel_dropped++;
+        return;
+    }
+    cel = &cels[cel_count++];
+    level = 0;
+    if (wide <= TEXTURE_SIZE * 3 / 4 && high <= TEXTURE_SIZE * 3 / 4)
+        level = 1; /* few cells are small enough for the next size */
+    bits = TEXTURE_BITS - level;
+
+    /* Move each corner out, at right angles to the diagonal between its two
+     * neighbours. (Moving them all right and down, as view_widen does, moves
+     * an edge that slopes that way along itself, and leaves holes.) A
+     * diagonal that is nearly level or upright moves them one way only. */
+    grid_reach(down_y, down_x, &over_x[1], &over_x[3]);
+    grid_reach(-down_x, down_y, &over_y[1], &over_y[3]);
+    grid_reach(up_y, up_x, &over_x[2], &over_x[0]);
+    grid_reach(-up_x, up_y, &over_y[2], &over_y[0]);
+    x = (s32)x0 + over_x[0];
+    y = (s32)y0 + over_y[0];
+    across_x = (s32)x1 + over_x[1] - x;
+    across_y = (s32)y1 + over_y[1] - y;
+    cel->ccb_XPos = x << 16;
+    cel->ccb_YPos = y << 16;
+    cel->ccb_HDX = across_x << (20 - bits);
+    cel->ccb_HDY = across_y << (20 - bits);
+    x = (s32)x3 + over_x[3] - x;
+    y = (s32)y3 + over_y[3] - y;
+    cel->ccb_VDX = x << (16 - bits);
+    cel->ccb_VDY = y << (16 - bits);
+    x = (cel->ccb_XPos >> 16) + x; /* corner 3 again */
+    y = (cel->ccb_YPos >> 16) + y;
+    cel->ccb_HDDX = ((s32)x2 + over_x[2] - x - across_x)
+                    << (20 - 2 * bits);
+    cel->ccb_HDDY = ((s32)y2 + over_y[2] - y - across_y)
+                    << (20 - 2 * bits);
+    cel->ccb_SourcePtr = (CelData *)&texture->words[texture_start(level)];
+    cel->ccb_PRE0 = whole_pre0[level];
+    cel->ccb_PRE1 = whole_pre1[level];
+    cel->ccb_PIXC = shade_pixc[shade];
+    use_palette(cel, texture);
 }
 
 Err render_end(int *dropped)
